@@ -3,7 +3,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Checador Biométrico Facial y Nómina</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -40,16 +40,16 @@
             transform: scaleX(-1);
         }
         @keyframes scanLine {
-            0%, 100% { top: 15%; opacity: 0.3; }
-            50% { top: 82%; opacity: 0.95; }
+            0%, 100% { top: 12%; opacity: 0.35; }
+            50% { top: 86%; opacity: 0.95; }
         }
         .scanner-beam {
             animation: scanLine 2.4s ease-in-out infinite;
         }
-        .progress-ring-circle {
-            transition: stroke-dashoffset 0.1s linear, stroke 0.25s ease;
-            transform: rotate(-90deg);
-            transform-origin: 50% 50%;
+        .face-guide-box {
+            width: min(82vw, 430px);
+            height: min(56vh, 520px);
+            border-radius: 50%;
         }
         .no-scrollbar::-webkit-scrollbar {
             display: none;
@@ -66,90 +66,96 @@
     <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4"></div>
 
     <!-- ==================== VISTA 1: KIOSCO MANOS LIBRES A PANTALLA COMPLETA ==================== -->
-    <div id="worker-view" class="relative w-full h-[100dvh] bg-slate-950 overflow-hidden flex items-center justify-center">
+    <div id="worker-view" class="relative w-full h-[100dvh] bg-slate-950 overflow-hidden flex flex-col justify-between">
         
         <!-- Video de Cámara a Pantalla Completa -->
         <video id="kiosk-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover mirror-video"></video>
 
         <!-- Escenario Simulador (si no hay cámara física o si se activa modo pruebas) -->
         <div id="simulator-stage" class="hidden absolute inset-0 w-full h-full bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center p-4">
-            <div class="w-40 h-40 rounded-full bg-slate-800/80 border-2 border-blue-500/40 flex flex-col items-center justify-center mb-2 shadow-2xl">
-                <i data-lucide="scan-face" class="w-16 h-16 text-blue-400"></i>
-                <span id="sim-subject-tag" class="text-[11px] font-mono font-bold text-slate-300 mt-1">ESPERANDO</span>
+            <div class="w-48 h-48 rounded-full bg-slate-800/80 border-2 border-blue-500/40 flex flex-col items-center justify-center mb-2 shadow-2xl">
+                <i data-lucide="scan-face" class="w-20 h-20 text-blue-400"></i>
+                <span id="sim-subject-tag" class="text-xs font-mono font-bold text-slate-300 mt-1">ESPERANDO</span>
             </div>
         </div>
 
         <!-- Viñeta oscura sutil alrededor del óvalo central -->
-        <div class="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_28%,rgba(7,11,20,0.78)_85%)]"></div>
+        <div class="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_36%,rgba(7,11,20,0.82)_88%)]"></div>
 
-        <!-- Barra Superior Discreta (Reloj + Voz + Botón Admin PIN) -->
-        <header class="absolute top-0 left-0 right-0 z-20 p-4 sm:p-6 flex items-start justify-between pointer-events-none">
-            <!-- Reloj Discreto y Estado Motor IA -->
-            <div class="pointer-events-auto bg-slate-950/65 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2.5 shadow-lg">
-                <div class="flex items-center gap-2">
-                    <span id="ai-engine-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                    <span id="kiosk-clock" class="font-mono text-xl sm:text-2xl font-extrabold text-white tracking-tight">00:00:00</span>
+        <!-- Barra Superior (Reloj Grande + Botones Táctiles Discretos) -->
+        <header class="relative z-20 p-4 sm:p-6 flex items-start justify-between gap-3 pointer-events-none">
+            <!-- Reloj Grande y Estado Motor IA -->
+            <div class="pointer-events-auto bg-slate-950/75 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 shadow-xl">
+                <div class="flex items-center gap-2.5">
+                    <span id="ai-engine-dot" class="w-3 h-3 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                    <span id="kiosk-clock" class="font-mono text-2xl sm:text-3xl md:text-4xl font-black text-white tracking-tight leading-none">00:00:00</span>
                 </div>
-                <p id="kiosk-date" class="text-[11px] text-slate-300 capitalize font-medium mt-0.5">Cargando...</p>
+                <p id="kiosk-date" class="text-sm sm:text-base text-slate-200 capitalize font-semibold mt-1">Cargando...</p>
             </div>
 
-            <!-- Controles Discretos Esquina Superior Derecha -->
-            <div class="pointer-events-auto flex items-center gap-2">
+            <!-- Controles Táctiles Esquina Superior Derecha -->
+            <div class="pointer-events-auto flex items-center gap-2.5">
                 <!-- Toggle Voz -->
                 <button onclick="toggleVoiceAssist()" id="btn-voice-toggle" title="Activar/Desactivar guía por voz"
-                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-emerald-400 flex items-center justify-center transition shadow-lg">
-                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-emerald-400 flex items-center justify-center transition shadow-xl">
+                    <i data-lucide="volume-2" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
 
-                <!-- Botón Discreto Modo Simulador / Pruebas -->
+                <!-- Botón Modo Simulador / Pruebas -->
                 <button onclick="toggleSimulatorPanel()" id="btn-sim-toggle" title="Panel de Pruebas / Simulador"
-                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-300 hover:text-purple-400 flex items-center justify-center transition shadow-lg">
-                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                    class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-slate-200 hover:text-purple-400 flex items-center justify-center transition shadow-xl">
+                    <i data-lucide="flask-conical" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
 
-                <!-- Acceso Discreto Administrador (Candado/Engranaje) -->
+                <!-- Acceso Administrador (Candado) -->
                 <button onclick="openAdminLoginModal()" title="Acceso Administrador"
-                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-300 hover:text-blue-400 flex items-center justify-center transition shadow-lg">
-                    <i data-lucide="lock" class="w-4 h-4"></i>
+                    class="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-slate-200 hover:text-blue-400 flex items-center justify-center transition shadow-xl">
+                    <i data-lucide="lock" class="w-5 h-5 sm:w-6 sm:h-6"></i>
                 </button>
             </div>
         </header>
 
-        <!-- Marco Biométrico Central (Óvalo con Anillo de Progreso Circular de Estabilización) -->
-        <div class="relative z-10 flex flex-col items-center justify-center px-4 w-full max-w-lg pointer-events-none">
+        <!-- Centro: Banner de Estado Grande + Óvalo Facial Amplio + Píldoras Grandes -->
+        <div class="relative z-10 flex-1 flex flex-col items-center justify-between py-2 sm:py-4 px-4 w-full pointer-events-none">
             
-            <!-- Banner de Instrucción / Alerta en Tiempo Real -->
-            <div id="live-status-pill" class="mb-5 px-5 py-3 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-slate-100 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md">
+            <!-- Banner Superior-Central de Instrucción / Alerta de Alto Contraste -->
+            <div id="live-status-pill" class="px-6 py-4 rounded-2xl bg-slate-950/85 backdrop-blur-md border-2 border-white/20 text-white text-xl sm:text-2xl md:text-3xl font-extrabold text-center shadow-2xl transition-all duration-200 max-w-2xl w-full leading-snug">
                 Colócate frente a la cámara para registrar tu acceso
             </div>
 
-            <!-- Contenedor del Óvalo y SVG de Progreso -->
-            <div class="relative w-64 h-80 sm:w-72 sm:h-96 flex items-center justify-center">
-                <!-- SVG Progreso Circular -->
-                <svg class="absolute inset-0 w-full h-full" viewBox="0 0 280 360">
-                    <!-- Óvalo Base -->
-                    <ellipse cx="140" cy="180" rx="126" ry="166" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" stroke-dasharray="10 6" />
-                    <!-- Óvalo de Progreso de Estabilización (1.5s) -->
-                    <ellipse id="stability-progress-oval" cx="140" cy="180" rx="126" ry="166" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round"
-                        stroke-dasharray="925" stroke-dashoffset="925" class="transition-all duration-75" />
+            <!-- Contenedor del Óvalo Facial Mucho Más Grande -->
+            <div class="face-guide-box relative flex items-center justify-center my-auto border-[5px] sm:border-[6px] border-white/25 shadow-[0_0_50px_rgba(0,0,0,0.45)]">
+                <!-- SVG Progreso Perimetral Grueso (1.5s de estabilización) -->
+                <svg class="absolute -inset-[6px] w-[calc(100%+12px)] h-[calc(100%+12px)] overflow-visible" viewBox="0 0 430 520" preserveAspectRatio="none">
+                    <!-- Óvalo Base Punteado -->
+                    <ellipse cx="215" cy="260" rx="209" ry="254" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4" stroke-dasharray="14 10" />
+                    <!-- Óvalo de Progreso de Estabilización -->
+                    <ellipse id="stability-progress-oval" cx="215" cy="260" rx="209" ry="254" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round"
+                        stroke-dasharray="1460" stroke-dashoffset="1460" class="transition-all duration-75" />
                 </svg>
 
+                <!-- Marcas de Esquina Visibles alrededor del Óvalo -->
+                <div class="absolute -top-2 -left-2 w-8 h-8 border-t-4 border-l-4 border-blue-400/80 rounded-tl-2xl"></div>
+                <div class="absolute -top-2 -right-2 w-8 h-8 border-t-4 border-r-4 border-blue-400/80 rounded-tr-2xl"></div>
+                <div class="absolute -bottom-2 -left-2 w-8 h-8 border-b-4 border-l-4 border-blue-400/80 rounded-bl-2xl"></div>
+                <div class="absolute -bottom-2 -right-2 w-8 h-8 border-b-4 border-r-4 border-blue-400/80 rounded-br-2xl"></div>
+
                 <!-- Haz de Escaneo Suave -->
-                <div id="scanner-beam" class="scanner-beam absolute left-8 right-8 h-0.5 bg-gradient-to-r from-transparent via-blue-400/70 to-transparent rounded-full"></div>
+                <div id="scanner-beam" class="scanner-beam absolute left-6 right-6 h-1 bg-gradient-to-r from-transparent via-blue-400/85 to-transparent rounded-full"></div>
 
                 <!-- Etiqueta Inferior dentro del Marco (Nombre detectado / Progreso) -->
-                <div id="detected-person-badge" class="hidden absolute -bottom-4 px-4 py-1.5 rounded-full bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-xl border border-emerald-300/40 flex items-center gap-2">
-                    <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                <div id="detected-person-badge" class="hidden absolute -bottom-5 px-6 py-2 rounded-full bg-emerald-600 text-white font-black text-base sm:text-xl shadow-2xl border-2 border-emerald-200/60 flex items-center gap-2.5 whitespace-nowrap">
+                    <span class="w-3 h-3 rounded-full bg-white animate-ping"></span>
                     <span id="detected-person-text">Detectando...</span>
                 </div>
             </div>
 
-            <!-- Barra Inferior Discreta de Estado Biométrico (4 indicadores compactos) -->
-            <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
-                <span id="pill-light" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Luz</span>
-                <span id="pill-pose" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">De frente</span>
-                <span id="pill-expr" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Ojos / Neutra</span>
-                <span id="pill-match" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Identidad</span>
+            <!-- Barra Inferior de Píldoras Biométricas Grandes y Legibles -->
+            <div class="pb-2 sm:pb-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 max-w-2xl w-full">
+                <span id="pill-light" class="px-4 py-2 rounded-full bg-slate-950/80 border-2 border-white/15 text-sm sm:text-base md:text-lg font-bold text-slate-300 backdrop-blur-md shadow-lg">Luz</span>
+                <span id="pill-pose" class="px-4 py-2 rounded-full bg-slate-950/80 border-2 border-white/15 text-sm sm:text-base md:text-lg font-bold text-slate-300 backdrop-blur-md shadow-lg">De frente</span>
+                <span id="pill-expr" class="px-4 py-2 rounded-full bg-slate-950/80 border-2 border-white/15 text-sm sm:text-base md:text-lg font-bold text-slate-300 backdrop-blur-md shadow-lg">Ojos / Neutro</span>
+                <span id="pill-match" class="px-4 py-2 rounded-full bg-slate-950/80 border-2 border-white/15 text-sm sm:text-base md:text-lg font-bold text-slate-300 backdrop-blur-md shadow-lg">Identidad</span>
             </div>
         </div>
 
@@ -166,28 +172,28 @@
             </div>
             <p class="text-[11px] text-slate-400 mb-3">Simula qué ocurre frente a la cámara sin necesitar cámara física:</p>
             <div class="grid grid-cols-2 gap-1.5 text-xs">
-                <button onclick="triggerSimScenario('SAORI_OK')" class="px-3 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
+                <button onclick="triggerSimScenario('SAORI_OK')" class="px-3 py-2.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
                     👩 Llega Saori (OK)
                 </button>
-                <button onclick="triggerSimScenario('VALERIA_OK')" class="px-3 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
+                <button onclick="triggerSimScenario('VALERIA_OK')" class="px-3 py-2.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
                     👩 Llega Valeria (OK)
                 </button>
-                <button onclick="triggerSimScenario('LOW_LIGHT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                <button onclick="triggerSimScenario('LOW_LIGHT')" class="px-3 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
                     ⚠️ Poca iluminación
                 </button>
-                <button onclick="triggerSimScenario('HEAD_TILT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                <button onclick="triggerSimScenario('HEAD_TILT')" class="px-3 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
                     📱 Cabeza de lado
                 </button>
-                <button onclick="triggerSimScenario('EYES_CLOSED')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                <button onclick="triggerSimScenario('EYES_CLOSED')" class="px-3 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
                     👁️ Ojos cerrados
                 </button>
-                <button onclick="triggerSimScenario('TONGUE_OUT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                <button onclick="triggerSimScenario('TONGUE_OUT')" class="px-3 py-2.5 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
                     😛 Sacando lengua
                 </button>
-                <button onclick="triggerSimScenario('UNKNOWN')" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 font-semibold text-left">
+                <button onclick="triggerSimScenario('UNKNOWN')" class="px-3 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 font-semibold text-left">
                     ❓ Rostro desconocido
                 </button>
-                <button onclick="triggerSimScenario('NONE')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-left">
+                <button onclick="triggerSimScenario('NONE')" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-left">
                     👤 Nadie en cámara
                 </button>
             </div>
@@ -197,35 +203,35 @@
         <canvas id="face-crop-canvas" class="hidden"></canvas>
     </div>
 
-    <!-- ==================== OVERLAY AUTOMÁTICO DE CONFIRMACIÓN (4 SEGUNDOS) ==================== -->
-    <div id="auto-confirm-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-xl flex items-center justify-center p-4">
-        <div id="confirm-card" class="bg-slate-900 border-2 border-emerald-500/60 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_60px_rgba(16,185,129,0.25)] transform transition-all">
-            <div id="conf-badge-pill" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-extrabold uppercase tracking-wider mb-4">
+    <!-- ==================== OVERLAY GIGANTE DE CONFIRMACIÓN (4 SEGUNDOS) ==================== -->
+    <div id="auto-confirm-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/94 backdrop-blur-xl flex items-center justify-center p-4">
+        <div id="confirm-card" class="bg-slate-900 border-4 border-emerald-500/80 rounded-3xl max-w-xl w-full p-6 sm:p-10 text-center shadow-[0_0_80px_rgba(16,185,129,0.35)] transform transition-all">
+            <div id="conf-badge-pill" class="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-500/20 text-emerald-300 border-2 border-emerald-500/50 text-sm sm:text-base font-black uppercase tracking-wider mb-5">
                 ENTRADA REGISTRADA
             </div>
 
-            <h2 id="conf-greeting" class="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1">
+            <h2 id="conf-greeting" class="text-3xl sm:text-5xl font-black text-white tracking-tight mb-2 leading-tight">
                 ¡Bienvenida, Saori!
             </h2>
-            <p id="conf-submessage" class="text-slate-300 text-sm sm:text-base font-medium mb-5">
+            <p id="conf-submessage" class="text-slate-200 text-base sm:text-xl font-semibold mb-6">
                 Turno registrado automáticamente
             </p>
 
             <!-- Selfie Capturada -->
-            <div class="relative w-44 h-44 mx-auto rounded-2xl overflow-hidden border-2 border-slate-700 shadow-xl mb-5">
+            <div class="relative w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-3xl overflow-hidden border-2 border-slate-600 shadow-2xl mb-6">
                 <img id="conf-selfie-img" src="" alt="Selfie automática" class="w-full h-full object-cover">
-                <span id="conf-match-chip" class="absolute bottom-2 left-2 right-2 bg-slate-950/85 text-emerald-400 font-mono text-[11px] font-bold py-1 rounded-lg border border-emerald-500/30">
+                <span id="conf-match-chip" class="absolute bottom-2.5 left-2.5 right-2.5 bg-slate-950/90 text-emerald-400 font-mono text-xs sm:text-sm font-bold py-1.5 rounded-xl border border-emerald-500/40">
                     Coincidencia 96%
                 </span>
             </div>
 
-            <div class="bg-slate-950/80 rounded-2xl p-3.5 border border-slate-800 mb-4">
-                <p class="text-xs text-slate-400 uppercase font-bold tracking-wider">Hora Oficial Registrada</p>
-                <p id="conf-timestamp" class="font-mono text-2xl font-extrabold text-white mt-0.5">08:00:00</p>
+            <div class="bg-slate-950/90 rounded-2xl p-4 border border-slate-800 mb-5">
+                <p class="text-xs sm:text-sm text-slate-400 uppercase font-bold tracking-wider">Hora Oficial Registrada</p>
+                <p id="conf-timestamp" class="font-mono text-3xl sm:text-4xl font-black text-white mt-1">08:00:00</p>
             </div>
 
-            <p class="text-xs text-slate-400 font-mono">
-                Volviendo a cámara en <span id="conf-countdown" class="text-white font-bold">4</span>s...
+            <p class="text-sm sm:text-base text-slate-300 font-mono font-semibold">
+                Volviendo a cámara en <span id="conf-countdown" class="text-white font-black text-lg">4</span>s...
             </p>
         </div>
     </div>
@@ -437,13 +443,13 @@
                 <div class="lg:col-span-5">
                     <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
                         <h3 id="staff-form-heading" class="font-bold text-slate-900 text-lg mb-1">Registrar Trabajador/a</h3>
-                        <p class="text-xs text-slate-500 mb-5">Captura el rostro base para que el kiosco la reconozca automáticamente al pararse frente a la cámara.</p>
+                        <p class="text-xs text-slate-500 mb-5">Captura el rostro base para que el kiosco lo reconozca automáticamente al pararse frente a la cámara.</p>
 
                         <form onsubmit="saveStaffProfile(event)" class="flex flex-col gap-4">
                             <input type="hidden" id="staff-id-input">
 
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Nombre (como la saludará el kiosco) *</label>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Nombre (como lo saludará el kiosco) *</label>
                                 <input type="text" id="staff-name-input" required placeholder="Ej. Saori"
                                     class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm outline-none">
                             </div>
@@ -641,12 +647,12 @@
         let simMode = false;
         let simScenario = 'NONE';
 
-        const STABILITY_DURATION_MS = 1500; // 1.5 segundos quieta para capturar automático
-        const COOLDOWN_MS = 8000;            // 8 segundos de enfriamiento por persona tras checar
+        const STABILITY_DURATION_MS = 1500; // 1.5 segundos quieto para capturar automático
+        const COOLDOWN_MS = 4000;            // 4 segundos de enfriamiento tras checar
         let candidateEmployeeId = null;
         let candidateStartTime = 0;
         let isConfirmOverlayOpen = false;
-        let employeeCooldowns = {};          // { empId: timestampUntil }
+        let employeeCooldowns = {};
 
         // Enrolamiento temporal en Admin
         let tempEnrolledFaceUrl = null;
@@ -712,10 +718,10 @@
                     runningMode: "VIDEO",
                     numFaces: 1
                 });
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0';
             } catch (err) {
                 console.warn("MediaPipe fallback:", err);
-                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                dot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
             }
         }
 
@@ -744,10 +750,9 @@
                     }
                 ];
 
-                // Turno previo completado para demostrar nómina exacta hasta centavos
                 const now = Date.now();
                 const inTime = now - (4 * 3600 * 1000 + 35 * 60 * 1000 + 24 * 1000);
-                const outTime = now - (1 * 3600 * 1000); // 3h 35m 24s = 12,924s * ($40/3600) = $143.60
+                const outTime = now - (1 * 3600 * 1000);
 
                 shifts = [
                     {
@@ -795,12 +800,12 @@
             voiceEnabled = !voiceEnabled;
             const btn = document.getElementById('btn-voice-toggle');
             if (voiceEnabled) {
-                btn.className = 'w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-emerald-400 flex items-center justify-center transition shadow-lg';
-                btn.innerHTML = '<i data-lucide="volume-2" class="w-4 h-4"></i>';
+                btn.className = 'w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-emerald-400 flex items-center justify-center transition shadow-xl';
+                btn.innerHTML = '<i data-lucide="volume-2" class="w-5 h-5 sm:w-6 sm:h-6"></i>';
                 speakPrompt('Guía por voz activada', true);
             } else {
-                btn.className = 'w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-500 flex items-center justify-center transition shadow-lg';
-                btn.innerHTML = '<i data-lucide="volume-x" class="w-4 h-4"></i>';
+                btn.className = 'w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-slate-950/75 hover:bg-slate-900 backdrop-blur-md border border-white/15 text-slate-500 flex items-center justify-center transition shadow-xl';
+                btn.innerHTML = '<i data-lucide="volume-x" class="w-5 h-5 sm:w-6 sm:h-6"></i>';
                 if ('speechSynthesis' in window) window.speechSynthesis.cancel();
             }
             lucide.createIcons();
@@ -965,7 +970,6 @@
                 return;
             }
 
-            // Escenarios de reconocimiento exitoso (SAORI_OK o VALERIA_OK)
             const targetName = simScenario === 'SAORI_OK' ? 'Saori' : 'Valeria';
             const emp = employees.find(e => e.name.toLowerCase().includes(targetName.toLowerCase())) || employees[0];
             if (!emp) return;
@@ -992,7 +996,6 @@
         }
 
         function evaluateLiveFrame1toN(results, videoEl) {
-            // 1. Nadie frente a la cámara
             if (!results.faceLandmarks || results.faceLandmarks.length === 0) {
                 resetCandidateStability();
                 updateKioskHUD({
@@ -1007,7 +1010,6 @@
             const landmarks = results.faceLandmarks[0];
             const blendshapes = results.faceBlendshapes && results.faceBlendshapes[0] ? results.faceBlendshapes[0].categories : [];
 
-            // 2. Geometría y postura frontal (Yaw, Roll, Centrado)
             const noseTip = landmarks[1];
             const leftCheek = landmarks[234];
             const rightCheek = landmarks[454];
@@ -1024,14 +1026,12 @@
             const yawRatio = distNoseLeft / (distNoseRight + 0.0001);
             const rollAngle = Math.abs(Math.atan2(rightEyeOuter.y - leftEyeOuter.y, rightEyeOuter.x - leftEyeOuter.x) * (180 / Math.PI));
 
-            const isCentered = noseTip.x > 0.24 && noseTip.x < 0.76 && noseTip.y > 0.20 && noseTip.y < 0.80 && faceWidth > 0.14;
+            const isCentered = noseTip.x > 0.22 && noseTip.x < 0.78 && noseTip.y > 0.18 && noseTip.y < 0.82 && faceWidth > 0.14;
             const poseOk = isCentered && yawRatio > 0.56 && yawRatio < 1.78 && rollAngle < 16;
 
-            // 3. Iluminación del rostro
             const brightness = measureFaceLuminance(videoEl, leftCheek.x, forehead.y, faceWidth, faceHeight);
             const lightOk = brightness >= 62;
 
-            // 4. Ojos abiertos y sin sacar la lengua
             const getBlend = (name) => {
                 const item = blendshapes.find(b => b.categoryName === name);
                 return item ? item.score : 0;
@@ -1040,7 +1040,6 @@
             const tongueOut = getBlend('tongueOut') > 0.45;
             const exprOk = !eyesClosed && !tongueOut;
 
-            // Validaciones prioritarias antes de identificar
             if (!lightOk) {
                 resetCandidateStability();
                 updateKioskHUD({
@@ -1089,7 +1088,6 @@
                 return;
             }
 
-            // 5. Búsqueda Automática 1-a-N contra TODOS los empleados con rostro base registrado
             const liveDescriptor = extractGeometricFaceDescriptor(landmarks);
             let bestMatchEmp = null;
             let bestScore = 0;
@@ -1115,14 +1113,12 @@
                 return;
             }
 
-            // Coincidencia encontrada -> Estabilizar 1.5s y disparar chequeo automático
             handleMatchedEmployeeStability(bestMatchEmp, bestScore);
         }
 
         function handleMatchedEmployeeStability(emp, score) {
             const now = Date.now();
 
-            // Verificar cooldown de 8 segundos para evitar doble disparo inmediato
             if (employeeCooldowns[emp.id] && now < employeeCooldowns[emp.id]) {
                 const remSec = Math.ceil((employeeCooldowns[emp.id] - now) / 1000);
                 resetCandidateStability();
@@ -1145,7 +1141,7 @@
             const progress = Math.min(100, Math.round((elapsed / STABILITY_DURATION_MS) * 100));
 
             updateKioskHUD({
-                banner: `Hola ${emp.name}, mantente quieta un momento...`,
+                banner: `Analizando rostro de ${emp.name}... no te muevas`,
                 tone: 'SUCCESS',
                 lightOk: true, poseOk: true, exprOk: true, matchOk: true,
                 detectedName: `${emp.name} • Coincidencia ${score}%`,
@@ -1153,7 +1149,6 @@
             });
 
             if (elapsed >= STABILITY_DURATION_MS) {
-                // ¡Estabilización completada! Ejecutar registro automático
                 resetCandidateStability();
                 employeeCooldowns[emp.id] = Date.now() + COOLDOWN_MS;
                 if (simMode) simScenario = 'NONE';
@@ -1175,18 +1170,18 @@
             if (pill) {
                 pill.textContent = banner;
                 if (tone === 'SUCCESS') {
-                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-emerald-950/90 backdrop-blur-md border border-emerald-400 text-emerald-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                    pill.className = 'px-6 py-4 rounded-2xl bg-emerald-950/90 backdrop-blur-md border-2 border-emerald-400 text-emerald-100 text-xl sm:text-2xl md:text-3xl font-extrabold text-center shadow-2xl transition-all duration-200 max-w-2xl w-full leading-snug';
                 } else if (tone === 'WARN') {
-                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-amber-950/90 backdrop-blur-md border border-amber-400 text-amber-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                    pill.className = 'px-6 py-4 rounded-2xl bg-amber-950/90 backdrop-blur-md border-2 border-amber-400 text-amber-100 text-xl sm:text-2xl md:text-3xl font-extrabold text-center shadow-2xl transition-all duration-200 max-w-2xl w-full leading-snug';
                 } else if (tone === 'ERROR') {
-                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-rose-950/90 backdrop-blur-md border border-rose-500 text-rose-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                    pill.className = 'px-6 py-4 rounded-2xl bg-rose-950/90 backdrop-blur-md border-2 border-rose-500 text-rose-100 text-xl sm:text-2xl md:text-3xl font-extrabold text-center shadow-2xl transition-all duration-200 max-w-2xl w-full leading-snug';
                 } else {
-                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-slate-100 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                    pill.className = 'px-6 py-4 rounded-2xl bg-slate-950/85 backdrop-blur-md border-2 border-white/20 text-white text-xl sm:text-2xl md:text-3xl font-extrabold text-center shadow-2xl transition-all duration-200 max-w-2xl w-full leading-snug';
                 }
             }
 
             if (oval) {
-                const perimeter = 925;
+                const perimeter = 1460;
                 const offset = perimeter - (perimeter * progress) / 100;
                 oval.style.strokeDashoffset = offset;
                 oval.setAttribute('stroke', tone === 'SUCCESS' ? '#10b981' : (tone === 'ERROR' ? '#f43f5e' : '#f59e0b'));
@@ -1211,8 +1206,8 @@
             const el = document.getElementById(id);
             if (!el) return;
             el.className = ok
-                ? 'px-3 py-1 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-[11px] font-bold text-emerald-300 backdrop-blur-sm transition'
-                : 'px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm transition';
+                ? 'px-4 py-2 rounded-full bg-emerald-950/90 border-2 border-emerald-400/70 text-sm sm:text-base md:text-lg font-extrabold text-emerald-200 backdrop-blur-md shadow-lg transition'
+                : 'px-4 py-2 rounded-full bg-slate-950/80 border-2 border-white/15 text-sm sm:text-base md:text-lg font-bold text-slate-300 backdrop-blur-md shadow-lg transition';
         }
 
         // --- 6. REGISTRO AUTOMÁTICO DE ENTRADA / SALIDA SIN EMPALMES ---
@@ -1222,7 +1217,6 @@
             const timeStr = new Date(now).toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
             if (!openShift) {
-                // Estaba fuera de turno -> Registrar ENTRADA
                 const photoUrl = captureKioskSnapshot(emp.name, 'ENTRADA');
                 shifts.unshift({
                     id: 'sh-' + now + '-' + Math.random().toString(36).substring(2, 6),
@@ -1245,7 +1239,6 @@
                 });
                 speakPrompt(`Bienvenida, ${emp.name}. Entrada registrada.`, true);
             } else {
-                // Estaba en turno -> Registrar SALIDA (incluye salida a comer o fin de jornada)
                 const photoUrl = captureKioskSnapshot(emp.name, 'SALIDA');
                 openShift.clockOutTime = now;
                 openShift.clockOutPhoto = photoUrl;
@@ -1301,14 +1294,14 @@
             const submsg = document.getElementById('conf-submessage');
 
             if (type === 'IN') {
-                card.className = 'bg-slate-900 border-2 border-emerald-500/70 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_70px_rgba(16,185,129,0.28)]';
-                badge.className = 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-extrabold uppercase tracking-wider mb-4';
+                card.className = 'bg-slate-900 border-4 border-emerald-500/80 rounded-3xl max-w-xl w-full p-6 sm:p-10 text-center shadow-[0_0_80px_rgba(16,185,129,0.35)] transform transition-all';
+                badge.className = 'inline-flex items-center gap-2 px-5 py-2 rounded-full bg-emerald-500/20 text-emerald-300 border-2 border-emerald-500/50 text-sm sm:text-base font-black uppercase tracking-wider mb-5';
                 badge.textContent = 'ENTRADA REGISTRADA';
                 greeting.textContent = `¡Bienvenida, ${empName}!`;
                 submsg.textContent = 'Turno registrado automáticamente';
             } else {
-                card.className = 'bg-slate-900 border-2 border-amber-500/70 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_70px_rgba(245,158,11,0.28)]';
-                badge.className = 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-extrabold uppercase tracking-wider mb-4';
+                card.className = 'bg-slate-900 border-4 border-amber-500/80 rounded-3xl max-w-xl w-full p-6 sm:p-10 text-center shadow-[0_0_80px_rgba(245,158,11,0.35)] transform transition-all';
+                badge.className = 'inline-flex items-center gap-2 px-5 py-2 rounded-full bg-amber-500/20 text-amber-300 border-2 border-amber-500/50 text-sm sm:text-base font-black uppercase tracking-wider mb-5';
                 badge.textContent = 'SALIDA REGISTRADA';
                 greeting.textContent = `¡Hasta luego, ${empName}!`;
                 submsg.textContent = 'Salida guardada (si sales a comer, marca al volver)';
