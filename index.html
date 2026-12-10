@@ -1,0 +1,2165 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checador Biométrico Facial y Nómina</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                            950: '#070b14',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+        @keyframes scanLine {
+            0%, 100% { top: 15%; opacity: 0.3; }
+            50% { top: 82%; opacity: 0.95; }
+        }
+        .scanner-beam {
+            animation: scanLine 2.4s ease-in-out infinite;
+        }
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.1s linear, stroke 0.25s ease;
+            transform: rotate(-90deg);
+            transform-origin: 50% 50%;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-blue-600 selection:text-white">
+
+    <!-- Notificaciones Toast -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none px-4"></div>
+
+    <!-- ==================== VISTA 1: KIOSCO MANOS LIBRES A PANTALLA COMPLETA ==================== -->
+    <div id="worker-view" class="relative w-full h-[100dvh] bg-slate-950 overflow-hidden flex items-center justify-center">
+        
+        <!-- Video de Cámara a Pantalla Completa -->
+        <video id="kiosk-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover mirror-video"></video>
+
+        <!-- Escenario Simulador (si no hay cámara física o si se activa modo pruebas) -->
+        <div id="simulator-stage" class="hidden absolute inset-0 w-full h-full bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center p-4">
+            <div class="w-40 h-40 rounded-full bg-slate-800/80 border-2 border-blue-500/40 flex flex-col items-center justify-center mb-2 shadow-2xl">
+                <i data-lucide="scan-face" class="w-16 h-16 text-blue-400"></i>
+                <span id="sim-subject-tag" class="text-[11px] font-mono font-bold text-slate-300 mt-1">ESPERANDO</span>
+            </div>
+        </div>
+
+        <!-- Viñeta oscura sutil alrededor del óvalo central -->
+        <div class="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_center,transparent_28%,rgba(7,11,20,0.78)_85%)]"></div>
+
+        <!-- Barra Superior Discreta (Reloj + Voz + Botón Admin PIN) -->
+        <header class="absolute top-0 left-0 right-0 z-20 p-4 sm:p-6 flex items-start justify-between pointer-events-none">
+            <!-- Reloj Discreto y Estado Motor IA -->
+            <div class="pointer-events-auto bg-slate-950/65 backdrop-blur-md border border-white/10 rounded-2xl px-4 py-2.5 shadow-lg">
+                <div class="flex items-center gap-2">
+                    <span id="ai-engine-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="kiosk-clock" class="font-mono text-xl sm:text-2xl font-extrabold text-white tracking-tight">00:00:00</span>
+                </div>
+                <p id="kiosk-date" class="text-[11px] text-slate-300 capitalize font-medium mt-0.5">Cargando...</p>
+            </div>
+
+            <!-- Controles Discretos Esquina Superior Derecha -->
+            <div class="pointer-events-auto flex items-center gap-2">
+                <!-- Toggle Voz -->
+                <button onclick="toggleVoiceAssist()" id="btn-voice-toggle" title="Activar/Desactivar guía por voz"
+                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-emerald-400 flex items-center justify-center transition shadow-lg">
+                    <i data-lucide="volume-2" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Botón Discreto Modo Simulador / Pruebas -->
+                <button onclick="toggleSimulatorPanel()" id="btn-sim-toggle" title="Panel de Pruebas / Simulador"
+                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-300 hover:text-purple-400 flex items-center justify-center transition shadow-lg">
+                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Acceso Discreto Administrador (Candado/Engranaje) -->
+                <button onclick="openAdminLoginModal()" title="Acceso Administrador"
+                    class="w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-300 hover:text-blue-400 flex items-center justify-center transition shadow-lg">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Marco Biométrico Central (Óvalo con Anillo de Progreso Circular de Estabilización) -->
+        <div class="relative z-10 flex flex-col items-center justify-center px-4 w-full max-w-lg pointer-events-none">
+            
+            <!-- Banner de Instrucción / Alerta en Tiempo Real -->
+            <div id="live-status-pill" class="mb-5 px-5 py-3 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-slate-100 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md">
+                Colócate frente a la cámara para registrar tu acceso
+            </div>
+
+            <!-- Contenedor del Óvalo y SVG de Progreso -->
+            <div class="relative w-64 h-80 sm:w-72 sm:h-96 flex items-center justify-center">
+                <!-- SVG Progreso Circular -->
+                <svg class="absolute inset-0 w-full h-full" viewBox="0 0 280 360">
+                    <!-- Óvalo Base -->
+                    <ellipse cx="140" cy="180" rx="126" ry="166" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" stroke-dasharray="10 6" />
+                    <!-- Óvalo de Progreso de Estabilización (1.5s) -->
+                    <ellipse id="stability-progress-oval" cx="140" cy="180" rx="126" ry="166" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round"
+                        stroke-dasharray="925" stroke-dashoffset="925" class="transition-all duration-75" />
+                </svg>
+
+                <!-- Haz de Escaneo Suave -->
+                <div id="scanner-beam" class="scanner-beam absolute left-8 right-8 h-0.5 bg-gradient-to-r from-transparent via-blue-400/70 to-transparent rounded-full"></div>
+
+                <!-- Etiqueta Inferior dentro del Marco (Nombre detectado / Progreso) -->
+                <div id="detected-person-badge" class="hidden absolute -bottom-4 px-4 py-1.5 rounded-full bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-xl border border-emerald-300/40 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                    <span id="detected-person-text">Detectando...</span>
+                </div>
+            </div>
+
+            <!-- Barra Inferior Discreta de Estado Biométrico (4 indicadores compactos) -->
+            <div class="mt-8 flex flex-wrap items-center justify-center gap-2">
+                <span id="pill-light" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Luz</span>
+                <span id="pill-pose" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">De frente</span>
+                <span id="pill-expr" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Ojos / Neutra</span>
+                <span id="pill-match" class="px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm">Identidad</span>
+            </div>
+        </div>
+
+        <!-- Panel Flotante de Pruebas / Simulador (Oculto por defecto, activable desde el ícono de matraz) -->
+        <div id="simulator-control-drawer" class="hidden absolute bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-30 bg-slate-900/95 backdrop-blur-xl border border-purple-500/40 rounded-2xl p-4 shadow-2xl max-w-md">
+            <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                    Simulador Biométrico 1-a-N
+                </span>
+                <button onclick="closeSimulatorPanel()" class="text-slate-400 hover:text-white p-1">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p class="text-[11px] text-slate-400 mb-3">Simula qué ocurre frente a la cámara sin necesitar cámara física:</p>
+            <div class="grid grid-cols-2 gap-1.5 text-xs">
+                <button onclick="triggerSimScenario('SAORI_OK')" class="px-3 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
+                    👩 Llega Saori (OK)
+                </button>
+                <button onclick="triggerSimScenario('VALERIA_OK')" class="px-3 py-2 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 font-bold text-left">
+                    👩 Llega Valeria (OK)
+                </button>
+                <button onclick="triggerSimScenario('LOW_LIGHT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                    ⚠️ Poca iluminación
+                </button>
+                <button onclick="triggerSimScenario('HEAD_TILT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                    📱 Cabeza de lado
+                </button>
+                <button onclick="triggerSimScenario('EYES_CLOSED')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                    👁️ Ojos cerrados
+                </button>
+                <button onclick="triggerSimScenario('TONGUE_OUT')" class="px-3 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-200 font-semibold text-left">
+                    😛 Sacando lengua
+                </button>
+                <button onclick="triggerSimScenario('UNKNOWN')" class="px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 font-semibold text-left">
+                    ❓ Rostro desconocido
+                </button>
+                <button onclick="triggerSimScenario('NONE')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-left">
+                    👤 Nadie en cámara
+                </button>
+            </div>
+        </div>
+
+        <canvas id="hidden-capture-canvas" class="hidden"></canvas>
+        <canvas id="face-crop-canvas" class="hidden"></canvas>
+    </div>
+
+    <!-- ==================== OVERLAY AUTOMÁTICO DE CONFIRMACIÓN (4 SEGUNDOS) ==================== -->
+    <div id="auto-confirm-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-xl flex items-center justify-center p-4">
+        <div id="confirm-card" class="bg-slate-900 border-2 border-emerald-500/60 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_60px_rgba(16,185,129,0.25)] transform transition-all">
+            <div id="conf-badge-pill" class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-extrabold uppercase tracking-wider mb-4">
+                ENTRADA REGISTRADA
+            </div>
+
+            <h2 id="conf-greeting" class="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1">
+                ¡Bienvenida, Saori!
+            </h2>
+            <p id="conf-submessage" class="text-slate-300 text-sm sm:text-base font-medium mb-5">
+                Turno registrado automáticamente
+            </p>
+
+            <!-- Selfie Capturada -->
+            <div class="relative w-44 h-44 mx-auto rounded-2xl overflow-hidden border-2 border-slate-700 shadow-xl mb-5">
+                <img id="conf-selfie-img" src="" alt="Selfie automática" class="w-full h-full object-cover">
+                <span id="conf-match-chip" class="absolute bottom-2 left-2 right-2 bg-slate-950/85 text-emerald-400 font-mono text-[11px] font-bold py-1 rounded-lg border border-emerald-500/30">
+                    Coincidencia 96%
+                </span>
+            </div>
+
+            <div class="bg-slate-950/80 rounded-2xl p-3.5 border border-slate-800 mb-4">
+                <p class="text-xs text-slate-400 uppercase font-bold tracking-wider">Hora Oficial Registrada</p>
+                <p id="conf-timestamp" class="font-mono text-2xl font-extrabold text-white mt-0.5">08:00:00</p>
+            </div>
+
+            <p class="text-xs text-slate-400 font-mono">
+                Volviendo a cámara en <span id="conf-countdown" class="text-white font-bold">4</span>s...
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL LOGIN ADMINISTRADOR ==================== -->
+    <div id="admin-login-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="font-bold text-white text-lg">Acceso Administrador</h3>
+                </div>
+                <button onclick="closeAdminLoginModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-4">
+                Ingresa tu contraseña/PIN de administrador para registrar rostros, configurar sueldos por hora y calcular la nómina semanal.
+            </p>
+            <form onsubmit="handleAdminLogin(event)" class="flex flex-col gap-4">
+                <input type="password" id="admin-pin-field" maxlength="8" placeholder="PIN (1234)" required
+                    class="w-full bg-slate-950 border border-slate-700 focus:border-blue-500 rounded-xl px-4 py-3 text-center font-mono text-xl tracking-[0.35em] text-white outline-none">
+                <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition shadow-lg">
+                    Entrar al Panel
+                </button>
+                <div class="flex items-center justify-between pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                    <span id="pin-hint-label">PIN inicial: <strong class="font-mono text-slate-300">1234</strong></span>
+                    <button type="button" onclick="resetDefaultPinFromModal()" class="text-amber-400 hover:text-amber-300 underline font-medium">
+                        Restablecer 1234
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== VISTA 2: PANEL ADMINISTRADOR Y NÓMINA SEMANAL ==================== -->
+    <div id="admin-view" class="hidden flex-1 flex-col min-h-screen bg-slate-50 text-slate-900">
+        
+        <!-- Header Admin -->
+        <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white">
+                        <i data-lucide="briefcase" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-base sm:text-lg leading-tight">Administración y Nómina Semanal</h1>
+                        <p class="text-xs text-slate-400 hidden sm:block">Enrolamiento facial 1-a-N • Auditoría de selfies • Pago exacto al centavo</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="switchAdminSection('security')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i>
+                        <span class="hidden md:inline">Cambiar Contraseña</span>
+                    </button>
+                    <button onclick="exitAdminMode()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-2 transition shadow-sm">
+                        <i data-lucide="scan-face" class="w-4 h-4"></i>
+                        <span>Volver al Kiosco</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Pestañas Admin -->
+        <div class="bg-white border-b border-slate-200">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-6 overflow-x-auto no-scrollbar">
+                <button onclick="switchAdminSection('payroll')" id="nav-payroll" class="py-4 border-b-2 border-blue-600 text-blue-600 font-bold text-sm flex items-center gap-2 whitespace-nowrap">
+                    <i data-lucide="wallet" class="w-4 h-4"></i>
+                    <span>Nómina Semanal y Pagos</span>
+                </button>
+                <button onclick="switchAdminSection('logs')" id="nav-logs" class="py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 font-bold text-sm flex items-center gap-2 whitespace-nowrap">
+                    <i data-lucide="camera" class="w-4 h-4"></i>
+                    <span>Bitácora de Selfies y Turnos</span>
+                </button>
+                <button onclick="switchAdminSection('staff')" id="nav-staff" class="py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 font-bold text-sm flex items-center gap-2 whitespace-nowrap">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i>
+                    <span>Personal y Rostros Base</span>
+                </button>
+                <button onclick="switchAdminSection('security')" id="nav-security" class="py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 font-bold text-sm flex items-center gap-2 whitespace-nowrap">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span>Seguridad / Contraseña</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Contenido Principal Admin -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+            <!-- ===== SECCIÓN 1: NÓMINA SEMANAL ===== -->
+            <div id="sec-payroll" class="flex flex-col gap-6">
+                
+                <!-- Filtros de Semana y Exportar -->
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Periodo Semanal</label>
+                            <select id="week-preset-select" onchange="onWeekPresetChange()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500">
+                                <option value="CURRENT">Semana Actual (Lun - Dom)</option>
+                                <option value="LAST">Semana Pasada</option>
+                                <option value="CUSTOM">Rango Personalizado</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Desde</label>
+                            <input type="date" id="payroll-date-from" onchange="renderPayrollAndLogs()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Hasta</label>
+                            <input type="date" id="payroll-date-to" onchange="renderPayrollAndLogs()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <button onclick="exportWeeklyPayrollCSV()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 transition shadow-sm">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i>
+                        <span>Exportar Nómina CSV</span>
+                    </button>
+                </div>
+
+                <!-- KPIs Resumen -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1">Tiempo Total Trabajado</span>
+                        <p id="kpi-total-time" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">00h 00m 00s</p>
+                        <p class="text-xs text-slate-500 mt-1">Acumulado exacto por segundo</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-5 border border-emerald-200 bg-emerald-50/30 shadow-sm">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 block mb-1">Total Nómina Semanal</span>
+                        <p id="kpi-total-payroll" class="text-2xl sm:text-3xl font-extrabold text-emerald-700 font-mono">$0.00</p>
+                        <p class="text-xs text-emerald-600 mt-1">Calculado hasta los centavos</p>
+                    </div>
+                    <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1">Semanas Liquidadas</span>
+                        <p id="kpi-paid-status" class="text-2xl sm:text-3xl font-extrabold text-blue-600">0 / 0</p>
+                        <p class="text-xs text-slate-500 mt-1">Control de pagos realizados</p>
+                    </div>
+                </div>
+
+                <!-- Tabla de Liquidación Semanal -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-base">Liquidación por Trabajador/a</h3>
+                            <p class="text-xs text-slate-500">Cálculo exacto: (Segundos Trabajados ÷ 3,600) × Tarifa por Hora</p>
+                        </div>
+                        <span id="week-range-badge" class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-mono text-xs font-bold"></span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3.5 px-5">Trabajador/a</th>
+                                    <th class="py-3.5 px-4 text-center">Días / Turnos</th>
+                                    <th class="py-3.5 px-4">Tiempo Exacto</th>
+                                    <th class="py-3.5 px-4">Tarifa / Hr</th>
+                                    <th class="py-3.5 px-4 text-right">Total a Pagar</th>
+                                    <th class="py-3.5 px-4 text-center">Estado Semana</th>
+                                    <th class="py-3.5 px-5 text-right">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payroll-summary-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== SECCIÓN 2: BITÁCORA DE SELFIES ===== -->
+            <div id="sec-logs" class="hidden flex-col gap-6">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-base">Auditoría Visual de Selfies y Checadas</h3>
+                            <p class="text-xs text-slate-500">Haz clic en cualquier fotografía para ampliarla y verificar la identidad</p>
+                        </div>
+                        <select id="log-filter-emp" onchange="renderPayrollAndLogs()" class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700 outline-none">
+                            <option value="ALL">Todos los trabajadores</option>
+                        </select>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3.5 px-4">Fecha</th>
+                                    <th class="py-3.5 px-4">Trabajador/a</th>
+                                    <th class="py-3.5 px-4">Entrada (Selfie)</th>
+                                    <th class="py-3.5 px-4">Salida (Selfie)</th>
+                                    <th class="py-3.5 px-4">Duración</th>
+                                    <th class="py-3.5 px-4 text-right">Monto</th>
+                                    <th class="py-3.5 px-4 text-center">Control</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detailed-logs-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                    <div id="logs-empty-state" class="hidden py-12 text-center text-slate-400 text-sm">
+                        No hay registros de checadas en el periodo seleccionado.
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== SECCIÓN 3: PERSONAL Y ENROLAMIENTO BIOMÉTRICO ===== -->
+            <div id="sec-staff" class="hidden grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Formulario Alta / Enrolamiento Facial -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                        <h3 id="staff-form-heading" class="font-bold text-slate-900 text-lg mb-1">Registrar Trabajador/a</h3>
+                        <p class="text-xs text-slate-500 mb-5">Captura el rostro base para que el kiosco la reconozca automáticamente al pararse frente a la cámara.</p>
+
+                        <form onsubmit="saveStaffProfile(event)" class="flex flex-col gap-4">
+                            <input type="hidden" id="staff-id-input">
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Nombre (como la saludará el kiosco) *</label>
+                                <input type="text" id="staff-name-input" required placeholder="Ej. Saori"
+                                    class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm outline-none">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Puesto *</label>
+                                    <input type="text" id="staff-role-input" required placeholder="Ej. Ventas"
+                                        class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Sueldo / Hora ($) *</label>
+                                    <input type="number" id="staff-rate-input" step="0.01" min="0" required placeholder="40.00"
+                                        class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold outline-none">
+                                </div>
+                            </div>
+
+                            <!-- Captura Biométrica Facial -->
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                        <i data-lucide="scan-face" class="w-4 h-4 text-blue-600"></i>
+                                        Rostro Biométrico 1-a-N
+                                    </span>
+                                    <span id="enroll-status-tag" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Sin capturar</span>
+                                </div>
+
+                                <div class="relative aspect-[4/3] w-full bg-slate-900 rounded-xl overflow-hidden border border-slate-300 mb-2 flex items-center justify-center">
+                                    <video id="enroll-video" autoplay playsinline muted class="w-full h-full object-cover mirror-video hidden"></video>
+                                    <img id="enroll-preview-img" src="" alt="Rostro base" class="w-full h-full object-cover hidden">
+                                    <div id="enroll-placeholder" class="text-center p-4 text-slate-400 text-xs">
+                                        Abre la cámara o sube una selfie frontal con buena luz y expresión neutra.
+                                    </div>
+                                    <div id="enroll-quality-msg" class="hidden absolute bottom-2 left-2 right-2 bg-slate-950/85 text-amber-300 text-[11px] font-bold px-2.5 py-1.5 rounded-lg text-center"></div>
+                                </div>
+
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" onclick="startEnrollCamera()" class="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                        <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                        <span>Cámara</span>
+                                    </button>
+                                    <button type="button" id="btn-capture-enroll" onclick="captureEnrolledFace()" class="hidden flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                        <i data-lucide="aperture" class="w-3.5 h-3.5"></i>
+                                        <span>Capturar</span>
+                                    </button>
+                                    <label class="cursor-pointer py-2 px-3 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                        <span>Subir Foto</span>
+                                        <input type="file" accept="image/*" class="hidden" onchange="handleEnrollPhotoUpload(event)">
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="submit" id="btn-save-staff" class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition shadow-sm">
+                                    Guardar Perfil
+                                </button>
+                                <button type="button" id="btn-cancel-staff" onclick="resetStaffForm()" class="hidden px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-sm transition">
+                                    Cancelar
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Lista de Trabajadores Registrados -->
+                <div class="lg:col-span-7">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-base">Base Biométrica Activa</h3>
+                                <p class="text-xs text-slate-500">Todos los perfiles activos se comparan automáticamente en el kiosco</p>
+                            </div>
+                            <span id="staff-total-badge" class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">0 perfiles</span>
+                        </div>
+                        <div id="staff-list-container" class="divide-y divide-slate-100"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== SECCIÓN 4: SEGURIDAD Y CAMBIO DE CONTRASEÑA ADMINISTRADOR ===== -->
+            <div id="sec-security" class="hidden max-w-xl mx-auto">
+                <div class="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+                    <div class="flex items-center gap-3 mb-2">
+                        <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                            <i data-lucide="key-round" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-900 text-lg">Cambiar Contraseña / PIN de Administrador</h3>
+                            <p class="text-xs text-slate-500">Protege los sueldos por hora, registros fotográficos y el cálculo de nómina.</p>
+                        </div>
+                    </div>
+
+                    <div id="security-feedback-banner" class="hidden my-4 p-3.5 rounded-xl border text-xs font-semibold"></div>
+
+                    <form onsubmit="updateAdminPin(event)" class="flex flex-col gap-4 mt-5">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Contraseña / PIN Actual *</label>
+                            <div class="relative">
+                                <input type="password" id="current-pin-field" maxlength="8" required placeholder="Ingresa tu PIN actual"
+                                    class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-4 py-3 font-mono text-base tracking-widest outline-none">
+                                <button type="button" onclick="togglePinVisibility('current-pin-field', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Nueva Contraseña / PIN *</label>
+                                <div class="relative">
+                                    <input type="password" id="new-pin-field" minlength="4" maxlength="8" required placeholder="4 a 8 caracteres"
+                                        class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-4 py-3 font-mono text-base tracking-widest outline-none">
+                                    <button type="button" onclick="togglePinVisibility('new-pin-field', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Confirmar Nuevo PIN *</label>
+                                <div class="relative">
+                                    <input type="password" id="confirm-pin-field" minlength="4" maxlength="8" required placeholder="Repite el nuevo PIN"
+                                        class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-4 py-3 font-mono text-base tracking-widest outline-none">
+                                    <button type="button" onclick="togglePinVisibility('confirm-pin-field', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1">
+                                        <i data-lucide="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-xs text-slate-600 flex items-start gap-2.5">
+                            <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+                            <span>Tu nueva contraseña se guarda localmente en este dispositivo. A partir del siguiente inicio de sesión solo podrás acceder con ella.</span>
+                        </div>
+
+                        <button type="submit" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition shadow-sm flex items-center justify-center gap-2">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span>Guardar Nueva Contraseña</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MODAL AMPLIAR SELFIE ==================== -->
+    <div id="photo-modal" onclick="closePhotoViewer()" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+            <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                    <h4 id="pm-title" class="font-bold text-white text-sm">Evidencia Fotográfica</h4>
+                    <p id="pm-subtitle" class="text-xs text-slate-400 font-mono"></p>
+                </div>
+                <button onclick="closePhotoViewer()" class="text-slate-400 hover:text-white p-1.5 rounded-lg bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="bg-black flex items-center justify-center p-3">
+                <img id="pm-img" src="" alt="Selfie ampliada" class="max-h-[70vh] w-auto rounded-lg object-contain">
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SCRIPT PRINCIPAL + MEDIAPIPE FACELANDMARKER ==================== -->
+    <script type="module">
+        import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+        // --- CLAVES STORAGE ---
+        const KEYS = {
+            EMPLOYEES: 'bio_kiosk_auto_employees_v3',
+            SHIFTS: 'bio_kiosk_auto_shifts_v3',
+            PAYMENTS: 'bio_kiosk_auto_payments_v3',
+            ADMIN_PIN: 'bio_kiosk_auto_pin_v3',
+            INIT: 'bio_kiosk_auto_init_v3'
+        };
+
+        // --- ESTADO GLOBAL ---
+        let faceLandmarker = null;
+        let employees = [];
+        let shifts = [];
+        let weeklyPayments = {};
+        let adminPin = '1234';
+
+        let kioskStream = null;
+        let enrollStream = null;
+        let detectionLoopId = null;
+        let lastVideoTime = -1;
+
+        // Estado de reconocimiento automático 1-a-N y estabilización
+        let voiceEnabled = true;
+        let lastSpokenMessage = '';
+        let lastSpokenAt = 0;
+
+        let simMode = false;
+        let simScenario = 'NONE';
+
+        const STABILITY_DURATION_MS = 1500; // 1.5 segundos quieta para capturar automático
+        const COOLDOWN_MS = 8000;            // 8 segundos de enfriamiento por persona tras checar
+        let candidateEmployeeId = null;
+        let candidateStartTime = 0;
+        let isConfirmOverlayOpen = false;
+        let employeeCooldowns = {};          // { empId: timestampUntil }
+
+        // Enrolamiento temporal en Admin
+        let tempEnrolledFaceUrl = null;
+        let tempEnrolledDescriptor = null;
+
+        // --- EXPONER FUNCIONES GLOBALES ---
+        window.toggleVoiceAssist = toggleVoiceAssist;
+        window.toggleSimulatorPanel = toggleSimulatorPanel;
+        window.closeSimulatorPanel = closeSimulatorPanel;
+        window.triggerSimScenario = triggerSimScenario;
+
+        window.openAdminLoginModal = openAdminLoginModal;
+        window.closeAdminLoginModal = closeAdminLoginModal;
+        window.handleAdminLogin = handleAdminLogin;
+        window.exitAdminMode = exitAdminMode;
+        window.switchAdminSection = switchAdminSection;
+
+        window.resetDefaultPinFromModal = resetDefaultPinFromModal;
+        window.togglePinVisibility = togglePinVisibility;
+        window.updateAdminPin = updateAdminPin;
+
+        window.onWeekPresetChange = onWeekPresetChange;
+        window.renderPayrollAndLogs = renderPayrollAndLogs;
+        window.toggleWeekPaidStatus = toggleWeekPaidStatus;
+        window.exportWeeklyPayrollCSV = exportWeeklyPayrollCSV;
+        window.adminCloseOpenShift = adminCloseOpenShift;
+        window.adminDeleteShift = adminDeleteShift;
+
+        window.startEnrollCamera = startEnrollCamera;
+        window.captureEnrolledFace = captureEnrolledFace;
+        window.handleEnrollPhotoUpload = handleEnrollPhotoUpload;
+        window.saveStaffProfile = saveStaffProfile;
+        window.editStaffProfile = editStaffProfile;
+        window.deleteStaffProfile = deleteStaffProfile;
+        window.resetStaffForm = resetStaffForm;
+
+        window.openPhotoViewer = openPhotoViewer;
+        window.closePhotoViewer = closePhotoViewer;
+
+        // --- INICIALIZACIÓN ---
+        window.addEventListener('DOMContentLoaded', async () => {
+            lucide.createIcons();
+            loadAllData();
+            startClock();
+            await initMediaPipe();
+            await initKioskCamera();
+        });
+
+        // --- 1. CARGAR MEDIAPIPE FACELANDMARKER ---
+        async function initMediaPipe() {
+            const dot = document.getElementById('ai-engine-dot');
+            try {
+                const vision = await FilesetResolver.forVisionTasks(
+                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+                );
+                faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+                        delegate: "GPU"
+                    },
+                    outputFaceBlendshapes: true,
+                    outputFacialTransformationMatrixes: true,
+                    runningMode: "VIDEO",
+                    numFaces: 1
+                });
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            } catch (err) {
+                console.warn("MediaPipe fallback:", err);
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            }
+        }
+
+        // --- 2. DATOS INICIALES (INCLUYENDO A SAORI) ---
+        function loadAllData() {
+            adminPin = localStorage.getItem(KEYS.ADMIN_PIN) || '1234';
+            const initialized = localStorage.getItem(KEYS.INIT);
+
+            if (!initialized) {
+                employees = [
+                    {
+                        id: 'emp-saori',
+                        name: 'Saori',
+                        role: 'Atención y Caja',
+                        hourlyRate: 40.00,
+                        facePhoto: generateAvatarSVG('Saori', 'ROSTRO BASE', '#2563eb'),
+                        faceDescriptor: createSyntheticDescriptor(11)
+                    },
+                    {
+                        id: 'emp-valeria',
+                        name: 'Valeria',
+                        role: 'Encargada de Turno',
+                        hourlyRate: 45.50,
+                        facePhoto: generateAvatarSVG('Valeria', 'ROSTRO BASE', '#7c3aed'),
+                        faceDescriptor: createSyntheticDescriptor(27)
+                    }
+                ];
+
+                // Turno previo completado para demostrar nómina exacta hasta centavos
+                const now = Date.now();
+                const inTime = now - (4 * 3600 * 1000 + 35 * 60 * 1000 + 24 * 1000);
+                const outTime = now - (1 * 3600 * 1000); // 3h 35m 24s = 12,924s * ($40/3600) = $143.60
+
+                shifts = [
+                    {
+                        id: 'sh-demo-saori',
+                        employeeId: 'emp-saori',
+                        clockInTime: inTime,
+                        clockInPhoto: generateAvatarSVG('Saori', 'ENTRADA', '#10b981'),
+                        clockOutTime: outTime,
+                        clockOutPhoto: generateAvatarSVG('Saori', 'SALIDA', '#f59e0b'),
+                        matchScore: 96,
+                        status: 'COMPLETED'
+                    }
+                ];
+
+                saveEmployees();
+                saveShifts();
+                savePayments();
+                localStorage.setItem(KEYS.INIT, 'true');
+            } else {
+                employees = JSON.parse(localStorage.getItem(KEYS.EMPLOYEES) || '[]');
+                shifts = JSON.parse(localStorage.getItem(KEYS.SHIFTS) || '[]');
+                weeklyPayments = JSON.parse(localStorage.getItem(KEYS.PAYMENTS) || '{}');
+            }
+        }
+
+        function saveEmployees() { localStorage.setItem(KEYS.EMPLOYEES, JSON.stringify(employees)); }
+        function saveShifts() { localStorage.setItem(KEYS.SHIFTS, JSON.stringify(shifts)); }
+        function savePayments() { localStorage.setItem(KEYS.PAYMENTS, JSON.stringify(weeklyPayments)); }
+
+        // --- 3. RELOJ EN VIVO ---
+        function startClock() {
+            function tick() {
+                const now = new Date();
+                const clockEl = document.getElementById('kiosk-clock');
+                const dateEl = document.getElementById('kiosk-date');
+                if (clockEl) clockEl.textContent = now.toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                if (dateEl) dateEl.textContent = now.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+            }
+            tick();
+            setInterval(tick, 1000);
+        }
+
+        // --- 4. SÍNTESIS DE VOZ EN ESPAÑOL (SPEECHSYNTHESIS) ---
+        function toggleVoiceAssist() {
+            voiceEnabled = !voiceEnabled;
+            const btn = document.getElementById('btn-voice-toggle');
+            if (voiceEnabled) {
+                btn.className = 'w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-emerald-400 flex items-center justify-center transition shadow-lg';
+                btn.innerHTML = '<i data-lucide="volume-2" class="w-4 h-4"></i>';
+                speakPrompt('Guía por voz activada', true);
+            } else {
+                btn.className = 'w-10 h-10 rounded-full bg-slate-950/65 hover:bg-slate-900 backdrop-blur-md border border-white/10 text-slate-500 flex items-center justify-center transition shadow-lg';
+                btn.innerHTML = '<i data-lucide="volume-x" class="w-4 h-4"></i>';
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            }
+            lucide.createIcons();
+        }
+
+        function speakPrompt(text, priority = false) {
+            if (!voiceEnabled || !('speechSynthesis' in window)) return;
+            const now = Date.now();
+            if (!priority && (text === lastSpokenMessage && now - lastSpokenAt < 5500)) return;
+            if (!priority && now - lastSpokenAt < 2800) return;
+
+            lastSpokenMessage = text;
+            lastSpokenAt = now;
+
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'es-MX';
+            utter.rate = 1.04;
+            window.speechSynthesis.speak(utter);
+        }
+
+        // --- 5. CÁMARA KIOSCO FULLSCREEN Y RECONOCIMIENTO AUTOMÁTICO 1-A-N ---
+        async function initKioskCamera() {
+            simMode = false;
+            document.getElementById('simulator-stage').classList.add('hidden');
+            const video = document.getElementById('kiosk-video');
+
+            if (kioskStream) {
+                kioskStream.getTracks().forEach(t => t.stop());
+                kioskStream = null;
+            }
+            if (detectionLoopId) {
+                cancelAnimationFrame(detectionLoopId);
+                detectionLoopId = null;
+            }
+
+            try {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    throw new Error("Cámara no soportada");
+                }
+                kioskStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                video.srcObject = kioskStream;
+                await video.play();
+                video.classList.remove('hidden');
+
+                startRealTimeAutoLoop();
+            } catch (err) {
+                console.warn("Cámara física no disponible, activando modo simulador:", err);
+                activateSimulatorStage();
+            }
+        }
+
+        function activateSimulatorStage() {
+            simMode = true;
+            document.getElementById('kiosk-video').classList.add('hidden');
+            document.getElementById('simulator-stage').classList.remove('hidden');
+            document.getElementById('simulator-control-drawer').classList.remove('hidden');
+            startSimulatorLoop();
+        }
+
+        function toggleSimulatorPanel() {
+            const drawer = document.getElementById('simulator-control-drawer');
+            drawer.classList.toggle('hidden');
+            if (!drawer.classList.contains('hidden') && !kioskStream) {
+                activateSimulatorStage();
+            }
+        }
+
+        function closeSimulatorPanel() {
+            document.getElementById('simulator-control-drawer').classList.add('hidden');
+        }
+
+        function triggerSimScenario(scenario) {
+            simScenario = scenario;
+            if (!simMode) {
+                if (kioskStream) {
+                    kioskStream.getTracks().forEach(t => t.stop());
+                    kioskStream = null;
+                }
+                activateSimulatorStage();
+            }
+            const tag = document.getElementById('sim-subject-tag');
+            if (tag) tag.textContent = scenario;
+        }
+
+        let simLoopInterval = null;
+        function startSimulatorLoop() {
+            if (simLoopInterval) clearInterval(simLoopInterval);
+            simLoopInterval = setInterval(() => {
+                if (!simMode || isConfirmOverlayOpen || !document.getElementById('admin-view').classList.contains('hidden')) return;
+                processSimulatedScenario();
+            }, 120);
+        }
+
+        function processSimulatedScenario() {
+            if (simScenario === 'NONE') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: 'Colócate frente a la cámara para registrar tu acceso',
+                    tone: 'NEUTRAL',
+                    lightOk: false, poseOk: false, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                return;
+            }
+            if (simScenario === 'LOW_LIGHT') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '⚠️ Poca iluminación: acércate a una luz',
+                    tone: 'WARN',
+                    lightOk: false, poseOk: true, exprOk: true, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Poca iluminación, acércate a una luz');
+                return;
+            }
+            if (simScenario === 'HEAD_TILT') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '📱 Acomoda bien el teléfono y mira de frente',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: false, exprOk: true, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Acomoda bien el teléfono y mira de frente');
+                return;
+            }
+            if (simScenario === 'EYES_CLOSED') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '👁️ Por favor, no cierres los ojos, ábrelos bien',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: true, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Por favor, no cierres los ojos, ábrelos bien');
+                return;
+            }
+            if (simScenario === 'TONGUE_OUT') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '😐 Por favor, no saques la lengua, mantén expresión neutra',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: true, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Por favor, no saques la lengua');
+                return;
+            }
+            if (simScenario === 'UNKNOWN') {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '❓ Rostro no reconocido. Acércate al administrador.',
+                    tone: 'ERROR',
+                    lightOk: true, poseOk: true, exprOk: true, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Rostro no reconocido');
+                return;
+            }
+
+            // Escenarios de reconocimiento exitoso (SAORI_OK o VALERIA_OK)
+            const targetName = simScenario === 'SAORI_OK' ? 'Saori' : 'Valeria';
+            const emp = employees.find(e => e.name.toLowerCase().includes(targetName.toLowerCase())) || employees[0];
+            if (!emp) return;
+
+            handleMatchedEmployeeStability(emp, 96);
+        }
+
+        // --- BUCLE EN VIVO CON MEDIAPIPE FACELANDMARKER (1-A-N AUTOMÁTICO) ---
+        function startRealTimeAutoLoop() {
+            const video = document.getElementById('kiosk-video');
+
+            async function loop() {
+                if (simMode || !kioskStream) return;
+
+                const adminOpen = !document.getElementById('admin-view').classList.contains('hidden');
+                if (!isConfirmOverlayOpen && !adminOpen && video.readyState >= 2 && faceLandmarker && video.currentTime !== lastVideoTime) {
+                    lastVideoTime = video.currentTime;
+                    const results = faceLandmarker.detectForVideo(video, performance.now());
+                    evaluateLiveFrame1toN(results, video);
+                }
+                detectionLoopId = requestAnimationFrame(loop);
+            }
+            detectionLoopId = requestAnimationFrame(loop);
+        }
+
+        function evaluateLiveFrame1toN(results, videoEl) {
+            // 1. Nadie frente a la cámara
+            if (!results.faceLandmarks || results.faceLandmarks.length === 0) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: 'Colócate frente a la cámara para registrar tu acceso',
+                    tone: 'NEUTRAL',
+                    lightOk: false, poseOk: false, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                return;
+            }
+
+            const landmarks = results.faceLandmarks[0];
+            const blendshapes = results.faceBlendshapes && results.faceBlendshapes[0] ? results.faceBlendshapes[0].categories : [];
+
+            // 2. Geometría y postura frontal (Yaw, Roll, Centrado)
+            const noseTip = landmarks[1];
+            const leftCheek = landmarks[234];
+            const rightCheek = landmarks[454];
+            const forehead = landmarks[10];
+            const chin = landmarks[152];
+            const leftEyeOuter = landmarks[33];
+            const rightEyeOuter = landmarks[263];
+
+            const faceWidth = Math.abs(rightCheek.x - leftCheek.x);
+            const faceHeight = Math.abs(chin.y - forehead.y);
+
+            const distNoseLeft = Math.abs(noseTip.x - leftCheek.x);
+            const distNoseRight = Math.abs(rightCheek.x - noseTip.x);
+            const yawRatio = distNoseLeft / (distNoseRight + 0.0001);
+            const rollAngle = Math.abs(Math.atan2(rightEyeOuter.y - leftEyeOuter.y, rightEyeOuter.x - leftEyeOuter.x) * (180 / Math.PI));
+
+            const isCentered = noseTip.x > 0.24 && noseTip.x < 0.76 && noseTip.y > 0.20 && noseTip.y < 0.80 && faceWidth > 0.14;
+            const poseOk = isCentered && yawRatio > 0.56 && yawRatio < 1.78 && rollAngle < 16;
+
+            // 3. Iluminación del rostro
+            const brightness = measureFaceLuminance(videoEl, leftCheek.x, forehead.y, faceWidth, faceHeight);
+            const lightOk = brightness >= 62;
+
+            // 4. Ojos abiertos y sin sacar la lengua
+            const getBlend = (name) => {
+                const item = blendshapes.find(b => b.categoryName === name);
+                return item ? item.score : 0;
+            };
+            const eyesClosed = getBlend('eyeBlinkLeft') > 0.55 || getBlend('eyeBlinkRight') > 0.55;
+            const tongueOut = getBlend('tongueOut') > 0.45;
+            const exprOk = !eyesClosed && !tongueOut;
+
+            // Validaciones prioritarias antes de identificar
+            if (!lightOk) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '⚠️ Poca iluminación: acércate a una luz',
+                    tone: 'WARN',
+                    lightOk: false, poseOk, exprOk, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Poca iluminación, acércate a una luz');
+                return;
+            }
+
+            if (!poseOk) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '📱 Acomoda bien el teléfono y mira de frente',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: false, exprOk, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Acomoda bien el teléfono y mira de frente');
+                return;
+            }
+
+            if (eyesClosed) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '👁️ Por favor, no cierres los ojos, ábrelos bien',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: true, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Por favor, no cierres los ojos, ábrelos bien');
+                return;
+            }
+
+            if (tongueOut) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '😐 Por favor, no saques la lengua, mantén expresión neutra',
+                    tone: 'WARN',
+                    lightOk: true, poseOk: true, exprOk: false, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Por favor, no saques la lengua');
+                return;
+            }
+
+            // 5. Búsqueda Automática 1-a-N contra TODOS los empleados con rostro base registrado
+            const liveDescriptor = extractGeometricFaceDescriptor(landmarks);
+            let bestMatchEmp = null;
+            let bestScore = 0;
+
+            for (const emp of employees) {
+                if (!emp.faceDescriptor) continue;
+                const score = computeCosineSimilarityPercent(liveDescriptor, emp.faceDescriptor);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMatchEmp = emp;
+                }
+            }
+
+            if (!bestMatchEmp || bestScore < 82) {
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: '❓ Rostro no reconocido. Acércate al administrador.',
+                    tone: 'ERROR',
+                    lightOk: true, poseOk: true, exprOk: true, matchOk: false,
+                    progress: 0
+                });
+                speakPrompt('Rostro no reconocido');
+                return;
+            }
+
+            // Coincidencia encontrada -> Estabilizar 1.5s y disparar chequeo automático
+            handleMatchedEmployeeStability(bestMatchEmp, bestScore);
+        }
+
+        function handleMatchedEmployeeStability(emp, score) {
+            const now = Date.now();
+
+            // Verificar cooldown de 8 segundos para evitar doble disparo inmediato
+            if (employeeCooldowns[emp.id] && now < employeeCooldowns[emp.id]) {
+                const remSec = Math.ceil((employeeCooldowns[emp.id] - now) / 1000);
+                resetCandidateStability();
+                updateKioskHUD({
+                    banner: `✅ ${emp.name} ya registrada • Espera ${remSec}s`,
+                    tone: 'SUCCESS',
+                    lightOk: true, poseOk: true, exprOk: true, matchOk: true,
+                    detectedName: `${emp.name} (${score}%)`,
+                    progress: 100
+                });
+                return;
+            }
+
+            if (candidateEmployeeId !== emp.id) {
+                candidateEmployeeId = emp.id;
+                candidateStartTime = now;
+            }
+
+            const elapsed = now - candidateStartTime;
+            const progress = Math.min(100, Math.round((elapsed / STABILITY_DURATION_MS) * 100));
+
+            updateKioskHUD({
+                banner: `Hola ${emp.name}, mantente quieta un momento...`,
+                tone: 'SUCCESS',
+                lightOk: true, poseOk: true, exprOk: true, matchOk: true,
+                detectedName: `${emp.name} • Coincidencia ${score}%`,
+                progress
+            });
+
+            if (elapsed >= STABILITY_DURATION_MS) {
+                // ¡Estabilización completada! Ejecutar registro automático
+                resetCandidateStability();
+                employeeCooldowns[emp.id] = Date.now() + COOLDOWN_MS;
+                if (simMode) simScenario = 'NONE';
+                triggerAutomaticAttendance(emp, score);
+            }
+        }
+
+        function resetCandidateStability() {
+            candidateEmployeeId = null;
+            candidateStartTime = 0;
+        }
+
+        function updateKioskHUD({ banner, tone, lightOk, poseOk, exprOk, matchOk, detectedName = '', progress = 0 }) {
+            const pill = document.getElementById('live-status-pill');
+            const oval = document.getElementById('stability-progress-oval');
+            const badge = document.getElementById('detected-person-badge');
+            const badgeText = document.getElementById('detected-person-text');
+
+            if (pill) {
+                pill.textContent = banner;
+                if (tone === 'SUCCESS') {
+                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-emerald-950/90 backdrop-blur-md border border-emerald-400 text-emerald-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                } else if (tone === 'WARN') {
+                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-amber-950/90 backdrop-blur-md border border-amber-400 text-amber-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                } else if (tone === 'ERROR') {
+                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-rose-950/90 backdrop-blur-md border border-rose-500 text-rose-200 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                } else {
+                    pill.className = 'mb-5 px-5 py-3 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-white/15 text-slate-100 text-sm sm:text-base font-bold text-center shadow-2xl transition-all duration-200 max-w-md';
+                }
+            }
+
+            if (oval) {
+                const perimeter = 925;
+                const offset = perimeter - (perimeter * progress) / 100;
+                oval.style.strokeDashoffset = offset;
+                oval.setAttribute('stroke', tone === 'SUCCESS' ? '#10b981' : (tone === 'ERROR' ? '#f43f5e' : '#f59e0b'));
+            }
+
+            if (badge && badgeText) {
+                if (detectedName) {
+                    badge.classList.remove('hidden');
+                    badgeText.textContent = detectedName;
+                } else {
+                    badge.classList.add('hidden');
+                }
+            }
+
+            setMiniPill('pill-light', lightOk);
+            setMiniPill('pill-pose', poseOk);
+            setMiniPill('pill-expr', exprOk);
+            setMiniPill('pill-match', matchOk);
+        }
+
+        function setMiniPill(id, ok) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.className = ok
+                ? 'px-3 py-1 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-[11px] font-bold text-emerald-300 backdrop-blur-sm transition'
+                : 'px-3 py-1 rounded-full bg-slate-950/70 border border-white/10 text-[11px] font-semibold text-slate-400 backdrop-blur-sm transition';
+        }
+
+        // --- 6. REGISTRO AUTOMÁTICO DE ENTRADA / SALIDA SIN EMPALMES ---
+        function triggerAutomaticAttendance(emp, matchScore) {
+            const openShift = shifts.find(s => s.employeeId === emp.id && s.status === 'OPEN');
+            const now = Date.now();
+            const timeStr = new Date(now).toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            if (!openShift) {
+                // Estaba fuera de turno -> Registrar ENTRADA
+                const photoUrl = captureKioskSnapshot(emp.name, 'ENTRADA');
+                shifts.unshift({
+                    id: 'sh-' + now + '-' + Math.random().toString(36).substring(2, 6),
+                    employeeId: emp.id,
+                    clockInTime: now,
+                    clockInPhoto: photoUrl,
+                    clockOutTime: null,
+                    clockOutPhoto: null,
+                    matchScore,
+                    status: 'OPEN'
+                });
+                saveShifts();
+
+                showAutoConfirmOverlay({
+                    type: 'IN',
+                    empName: emp.name,
+                    timeStr,
+                    photoUrl,
+                    matchScore
+                });
+                speakPrompt(`Bienvenida, ${emp.name}. Entrada registrada.`, true);
+            } else {
+                // Estaba en turno -> Registrar SALIDA (incluye salida a comer o fin de jornada)
+                const photoUrl = captureKioskSnapshot(emp.name, 'SALIDA');
+                openShift.clockOutTime = now;
+                openShift.clockOutPhoto = photoUrl;
+                openShift.matchScoreOut = matchScore;
+                openShift.status = 'COMPLETED';
+                saveShifts();
+
+                showAutoConfirmOverlay({
+                    type: 'OUT',
+                    empName: emp.name,
+                    timeStr,
+                    photoUrl,
+                    matchScore
+                });
+                speakPrompt(`Hasta luego, ${emp.name}. Salida registrada.`, true);
+            }
+        }
+
+        function captureKioskSnapshot(empName, label) {
+            if (simMode || !kioskStream) {
+                return generateAvatarSVG(empName, label, label === 'ENTRADA' ? '#10b981' : '#f59e0b');
+            }
+            const video = document.getElementById('kiosk-video');
+            const canvas = document.getElementById('hidden-capture-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 480;
+            canvas.height = 360;
+
+            ctx.save();
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            ctx.restore();
+
+            const now = new Date();
+            const stamp = `${now.toLocaleDateString('es-MX')} ${now.toLocaleTimeString('es-MX', { hour12: false })}`;
+            ctx.fillStyle = 'rgba(7, 11, 20, 0.82)';
+            ctx.fillRect(0, canvas.height - 32, canvas.width, 32);
+            ctx.fillStyle = label === 'ENTRADA' ? '#34d399' : '#fbbf24';
+            ctx.font = 'bold 13px monospace';
+            ctx.fillText(`${label} • ${empName.toUpperCase()} • ${stamp}`, 12, canvas.height - 11);
+
+            return canvas.toDataURL('image/jpeg', 0.82);
+        }
+
+        let confirmTimer = null;
+        function showAutoConfirmOverlay({ type, empName, timeStr, photoUrl, matchScore }) {
+            isConfirmOverlayOpen = true;
+            const overlay = document.getElementById('auto-confirm-overlay');
+            const card = document.getElementById('confirm-card');
+            const badge = document.getElementById('conf-badge-pill');
+            const greeting = document.getElementById('conf-greeting');
+            const submsg = document.getElementById('conf-submessage');
+
+            if (type === 'IN') {
+                card.className = 'bg-slate-900 border-2 border-emerald-500/70 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_70px_rgba(16,185,129,0.28)]';
+                badge.className = 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-extrabold uppercase tracking-wider mb-4';
+                badge.textContent = 'ENTRADA REGISTRADA';
+                greeting.textContent = `¡Bienvenida, ${empName}!`;
+                submsg.textContent = 'Turno registrado automáticamente';
+            } else {
+                card.className = 'bg-slate-900 border-2 border-amber-500/70 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-[0_0_70px_rgba(245,158,11,0.28)]';
+                badge.className = 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-extrabold uppercase tracking-wider mb-4';
+                badge.textContent = 'SALIDA REGISTRADA';
+                greeting.textContent = `¡Hasta luego, ${empName}!`;
+                submsg.textContent = 'Salida guardada (si sales a comer, marca al volver)';
+            }
+
+            document.getElementById('conf-selfie-img').src = photoUrl;
+            document.getElementById('conf-match-chip').textContent = `Coincidencia Facial: ${matchScore}%`;
+            document.getElementById('conf-timestamp').textContent = timeStr;
+
+            overlay.classList.remove('hidden');
+
+            let sec = 4;
+            document.getElementById('conf-countdown').textContent = sec;
+            if (confirmTimer) clearInterval(confirmTimer);
+            confirmTimer = setInterval(() => {
+                sec--;
+                document.getElementById('conf-countdown').textContent = sec;
+                if (sec <= 0) {
+                    clearInterval(confirmTimer);
+                    confirmTimer = null;
+                    overlay.classList.add('hidden');
+                    isConfirmOverlayOpen = false;
+                }
+            }, 1000);
+        }
+
+        // --- 7. MOTOR BIOMÉTRICO (LUMINANCIA Y DESCRIPTOR 3D) ---
+        function measureFaceLuminance(videoEl, normX, normY, normW, normH) {
+            try {
+                const canvas = document.getElementById('face-crop-canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                canvas.width = 48;
+                canvas.height = 48;
+
+                const sx = Math.max(0, normX * videoEl.videoWidth);
+                const sy = Math.max(0, normY * videoEl.videoHeight);
+                const sw = Math.max(10, normW * videoEl.videoWidth);
+                const sh = Math.max(10, normH * videoEl.videoHeight);
+
+                ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, 48, 48);
+                const data = ctx.getImageData(0, 0, 48, 48).data;
+                let totalLuma = 0;
+                const count = data.length / 4;
+                for (let i = 0; i < data.length; i += 4) {
+                    totalLuma += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                }
+                return totalLuma / count;
+            } catch (e) {
+                return 120;
+            }
+        }
+
+        function extractGeometricFaceDescriptor(landmarks) {
+            const keyIndices = [
+                1, 4, 6, 10, 33, 61, 133, 152, 168, 197, 234, 263, 291, 362, 454,
+                70, 63, 105, 66, 107, 300, 293, 334, 296, 336, 94, 2, 164, 0, 17
+            ];
+
+            const leftEyeCenter = landmarks[468] || landmarks[33];
+            const rightEyeCenter = landmarks[473] || landmarks[263];
+
+            const ipd = Math.hypot(
+                rightEyeCenter.x - leftEyeCenter.x,
+                rightEyeCenter.y - leftEyeCenter.y,
+                (rightEyeCenter.z - leftEyeCenter.z) * 0.5
+            ) || 0.1;
+
+            const midX = (leftEyeCenter.x + rightEyeCenter.x) / 2;
+            const midY = (leftEyeCenter.y + rightEyeCenter.y) / 2;
+            const midZ = (leftEyeCenter.z + rightEyeCenter.z) / 2;
+
+            const angle = Math.atan2(rightEyeCenter.y - leftEyeCenter.y, rightEyeCenter.x - leftEyeCenter.x);
+            const cosA = Math.cos(-angle);
+            const sinA = Math.sin(-angle);
+
+            const features = [];
+            for (const idx of keyIndices) {
+                const pt = landmarks[idx];
+                const dx = (pt.x - midX) / ipd;
+                const dy = (pt.y - midY) / ipd;
+                const dz = (pt.z - midZ) / ipd;
+
+                features.push(dx * cosA - dy * sinA, dx * sinA + dy * cosA, dz * 0.7);
+            }
+
+            const dist = (a, b) => Math.hypot(landmarks[a].x - landmarks[b].x, landmarks[a].y - landmarks[b].y) / ipd;
+            features.push(
+                dist(234, 454),
+                dist(10, 152),
+                dist(168, 1),
+                dist(33, 133),
+                dist(362, 263),
+                dist(61, 291),
+                dist(1, 152)
+            );
+            return features;
+        }
+
+        function computeCosineSimilarityPercent(vecA, vecB) {
+            if (!vecA || !vecB || vecA.length !== vecB.length) return 0;
+            let dot = 0, normA = 0, normB = 0;
+            for (let i = 0; i < vecA.length; i++) {
+                dot += vecA[i] * vecB[i];
+                normA += vecA[i] * vecA[i];
+                normB += vecB[i] * vecB[i];
+            }
+            const sim = dot / (Math.sqrt(normA) * Math.sqrt(normB) + 1e-8);
+            return Math.max(0, Math.min(100, Math.round(((sim - 0.90) / 0.10) * 100)));
+        }
+
+        function createSyntheticDescriptor(seed) {
+            const arr = [];
+            for (let i = 0; i < 97; i++) {
+                arr.push(Math.sin(i * 0.37 + seed * 1.9) * 0.8 + (i % 5) * 0.15);
+            }
+            return arr;
+        }
+
+        // --- 8. PANEL ADMINISTRADOR, BITÁCORA Y NÓMINA SEMANAL ---
+        function openAdminLoginModal() {
+            const field = document.getElementById('admin-pin-field');
+            field.value = '';
+            field.placeholder = adminPin === '1234' ? 'PIN (1234)' : '••••••••';
+            const hint = document.getElementById('pin-hint-label');
+            if (hint) {
+                hint.innerHTML = adminPin === '1234'
+                    ? 'PIN inicial: <strong class="font-mono text-slate-300">1234</strong>'
+                    : 'Contraseña personalizada activa';
+            }
+            document.getElementById('admin-login-modal').classList.remove('hidden');
+            setTimeout(() => field.focus(), 100);
+        }
+
+        function closeAdminLoginModal() {
+            document.getElementById('admin-login-modal').classList.add('hidden');
+        }
+
+        function resetDefaultPinFromModal() {
+            adminPin = '1234';
+            localStorage.setItem(KEYS.ADMIN_PIN, '1234');
+            document.getElementById('admin-pin-field').placeholder = 'PIN (1234)';
+            const hint = document.getElementById('pin-hint-label');
+            if (hint) hint.innerHTML = 'PIN inicial: <strong class="font-mono text-slate-300">1234</strong>';
+            showToast('Contraseña restablecida a 1234.', 'info');
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const pin = document.getElementById('admin-pin-field').value.trim();
+            if (pin === adminPin) {
+                closeAdminLoginModal();
+                enterAdminMode();
+            } else {
+                showToast('Contraseña o PIN incorrecto.', 'error');
+                document.getElementById('admin-pin-field').value = '';
+            }
+        }
+
+        function enterAdminMode() {
+            document.getElementById('worker-view').classList.add('hidden');
+            const adminView = document.getElementById('admin-view');
+            adminView.classList.remove('hidden');
+            adminView.classList.add('flex');
+
+            setWeekDates('CURRENT');
+            populateLogEmployeeFilter();
+            renderPayrollAndLogs();
+            renderStaffList();
+            lucide.createIcons();
+        }
+
+        function exitAdminMode() {
+            stopEnrollCamera();
+            document.getElementById('admin-view').classList.add('hidden');
+            document.getElementById('admin-view').classList.remove('flex');
+            document.getElementById('worker-view').classList.remove('hidden');
+            if (!simMode && !kioskStream) initKioskCamera();
+        }
+
+        function switchAdminSection(sec) {
+            ['payroll', 'logs', 'staff', 'security'].forEach(s => {
+                const el = document.getElementById(`sec-${s}`);
+                const nav = document.getElementById(`nav-${s}`);
+                if (!el || !nav) return;
+                if (s === sec) {
+                    el.classList.remove('hidden');
+                    if (s === 'staff') el.classList.add('grid');
+                    nav.className = 'py-4 border-b-2 border-blue-600 text-blue-600 font-bold text-sm flex items-center gap-2 whitespace-nowrap';
+                } else {
+                    el.classList.add('hidden');
+                    el.classList.remove('grid');
+                    nav.className = 'py-4 border-b-2 border-transparent text-slate-500 hover:text-slate-800 font-bold text-sm flex items-center gap-2 whitespace-nowrap';
+                }
+            });
+            if (sec !== 'staff') stopEnrollCamera();
+            if (sec === 'payroll' || sec === 'logs') renderPayrollAndLogs();
+            if (sec === 'staff') renderStaffList();
+            if (sec === 'security') {
+                document.getElementById('current-pin-field').value = '';
+                document.getElementById('new-pin-field').value = '';
+                document.getElementById('confirm-pin-field').value = '';
+                document.getElementById('security-feedback-banner').classList.add('hidden');
+            }
+            lucide.createIcons();
+        }
+
+        function togglePinVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isPassword = input.type === 'password';
+            input.type = isPassword ? 'text' : 'password';
+            btn.innerHTML = isPassword
+                ? '<i data-lucide="eye-off" class="w-4 h-4"></i>'
+                : '<i data-lucide="eye" class="w-4 h-4"></i>';
+            lucide.createIcons();
+        }
+
+        function updateAdminPin(e) {
+            e.preventDefault();
+            const currentVal = document.getElementById('current-pin-field').value.trim();
+            const newVal = document.getElementById('new-pin-field').value.trim();
+            const confirmVal = document.getElementById('confirm-pin-field').value.trim();
+            const banner = document.getElementById('security-feedback-banner');
+
+            const showSecurityMsg = (text, ok) => {
+                banner.textContent = text;
+                banner.className = ok
+                    ? 'my-4 p-3.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold block'
+                    : 'my-4 p-3.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 text-xs font-bold block';
+            };
+
+            if (currentVal !== adminPin) {
+                showSecurityMsg('La contraseña / PIN actual es incorrecta.', false);
+                showToast('Contraseña actual incorrecta.', 'error');
+                return;
+            }
+            if (newVal.length < 4 || newVal.length > 8) {
+                showSecurityMsg('La nueva contraseña debe tener entre 4 y 8 caracteres.', false);
+                return;
+            }
+            if (newVal !== confirmVal) {
+                showSecurityMsg('La nueva contraseña y su confirmación no coinciden.', false);
+                showToast('Las contraseñas no coinciden.', 'error');
+                return;
+            }
+
+            adminPin = newVal;
+            localStorage.setItem(KEYS.ADMIN_PIN, adminPin);
+
+            document.getElementById('current-pin-field').value = '';
+            document.getElementById('new-pin-field').value = '';
+            document.getElementById('confirm-pin-field').value = '';
+
+            showSecurityMsg('¡Contraseña actualizada correctamente! Úsala en tu próximo acceso al panel.', true);
+            showToast('Contraseña de administrador actualizada.', 'success');
+        }
+
+        function setWeekDates(preset) {
+            const now = new Date();
+            const day = now.getDay();
+            const diffToMonday = day === 0 ? -6 : 1 - day;
+            const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+            if (preset === 'LAST') monday.setDate(monday.getDate() - 7);
+            const sunday = new Date(monday);
+            sunday.setDate(monday.getDate() + 6);
+
+            document.getElementById('payroll-date-from').value = toISODate(monday);
+            document.getElementById('payroll-date-to').value = toISODate(sunday);
+        }
+
+        function onWeekPresetChange() {
+            const val = document.getElementById('week-preset-select').value;
+            if (val === 'CURRENT' || val === 'LAST') setWeekDates(val);
+            renderPayrollAndLogs();
+        }
+
+        function getSelectedRangeTimestamps() {
+            const fromVal = document.getElementById('payroll-date-from').value;
+            const toVal = document.getElementById('payroll-date-to').value;
+            const [fy, fm, fd] = fromVal.split('-').map(Number);
+            const [ty, tm, td] = toVal.split('-').map(Number);
+
+            return {
+                startMs: new Date(fy, fm - 1, fd, 0, 0, 0, 0).getTime(),
+                endMs: new Date(ty, tm - 1, td, 23, 59, 59, 999).getTime(),
+                fromVal,
+                toVal
+            };
+        }
+
+        function renderPayrollAndLogs() {
+            const { startMs, endMs, fromVal, toVal } = getSelectedRangeTimestamps();
+            document.getElementById('week-range-badge').textContent = `${fromVal} al ${toVal}`;
+
+            const periodShifts = shifts.filter(s => s.clockInTime >= startMs && s.clockInTime <= endMs);
+
+            let globalSeconds = 0;
+            let globalPay = 0;
+            let paidWorkersCount = 0;
+
+            const payrollTbody = document.getElementById('payroll-summary-tbody');
+            payrollTbody.innerHTML = employees.map(emp => {
+                const empShifts = periodShifts.filter(s => s.employeeId === emp.id);
+                let totalSeconds = 0;
+                const uniqueDays = new Set();
+
+                empShifts.forEach(sh => {
+                    uniqueDays.add(toISODate(new Date(sh.clockInTime)));
+                    const endT = sh.clockOutTime || Date.now();
+                    totalSeconds += Math.max(0, Math.floor((endT - sh.clockInTime) / 1000));
+                });
+
+                const rate = Number(emp.hourlyRate) || 0;
+                const exactPay = Math.round(((totalSeconds / 3600) * rate) * 100) / 100;
+
+                globalSeconds += totalSeconds;
+                globalPay = Math.round((globalPay + exactPay) * 100) / 100;
+
+                const paymentKey = `${emp.id}_${fromVal}_${toVal}`;
+                const paymentRecord = weeklyPayments[paymentKey];
+                const isPaid = !!paymentRecord;
+                if (isPaid) paidWorkersCount++;
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-4 px-5">
+                            <div class="flex items-center gap-3">
+                                <img src="${emp.facePhoto || generateAvatarSVG(emp.name, 'BASE', '#64748b')}" class="w-10 h-10 rounded-full object-cover border border-slate-300" alt="">
+                                <div>
+                                    <p class="font-bold text-slate-900">${escapeHtml(emp.name)}</p>
+                                    <p class="text-xs text-slate-500">${escapeHtml(emp.role)}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-4 px-4 text-center font-medium text-slate-700">
+                            ${uniqueDays.size} ${uniqueDays.size === 1 ? 'día' : 'días'} <span class="text-xs text-slate-400">(${empShifts.length} turnos)</span>
+                        </td>
+                        <td class="py-4 px-4 font-mono font-bold text-slate-800">${formatSecondsHMS(totalSeconds)}</td>
+                        <td class="py-4 px-4 font-mono text-slate-600">$${rate.toFixed(2)}/hr</td>
+                        <td class="py-4 px-4 text-right font-mono font-extrabold text-emerald-700 text-base">
+                            $${exactPay.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td class="py-4 px-4 text-center">
+                            ${isPaid
+                                ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                                     <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Pagada
+                                   </span>`
+                                : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                                     <i data-lucide="clock" class="w-3.5 h-3.5"></i> Pendiente
+                                   </span>`
+                            }
+                        </td>
+                        <td class="py-4 px-5 text-right">
+                            <button onclick="toggleWeekPaidStatus('${emp.id}', ${exactPay})"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold transition ${isPaid
+                                    ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'}">
+                                ${isPaid ? 'Revertir' : 'Marcar Pagada'}
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('kpi-total-time').textContent = formatSecondsHMS(globalSeconds);
+            document.getElementById('kpi-total-payroll').textContent = `$${globalPay.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            document.getElementById('kpi-paid-status').textContent = `${paidWorkersCount} / ${employees.length}`;
+
+            renderDetailedLogs(periodShifts);
+            lucide.createIcons();
+        }
+
+        function toggleWeekPaidStatus(empId, amount) {
+            const { fromVal, toVal } = getSelectedRangeTimestamps();
+            const paymentKey = `${empId}_${fromVal}_${toVal}`;
+            if (weeklyPayments[paymentKey]) {
+                delete weeklyPayments[paymentKey];
+                showToast('Estado cambiado a Pendiente.', 'info');
+            } else {
+                weeklyPayments[paymentKey] = { paidAt: Date.now(), amount };
+                showToast(`Semana marcada como PAGADA ($${amount.toFixed(2)}).`, 'success');
+            }
+            savePayments();
+            renderPayrollAndLogs();
+        }
+
+        function populateLogEmployeeFilter() {
+            const sel = document.getElementById('log-filter-emp');
+            const cur = sel.value;
+            sel.innerHTML = '<option value="ALL">Todos los trabajadores</option>';
+            employees.forEach(e => {
+                const opt = document.createElement('option');
+                opt.value = e.id;
+                opt.textContent = e.name;
+                sel.appendChild(opt);
+            });
+            if (employees.some(e => e.id === cur)) sel.value = cur;
+        }
+
+        function renderDetailedLogs(periodShifts) {
+            const filterEmp = document.getElementById('log-filter-emp').value;
+            const filtered = filterEmp === 'ALL' ? periodShifts : periodShifts.filter(s => s.employeeId === filterEmp);
+
+            const tbody = document.getElementById('detailed-logs-tbody');
+            const empty = document.getElementById('logs-empty-state');
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+            empty.classList.add('hidden');
+
+            tbody.innerHTML = filtered.map(sh => {
+                const emp = employees.find(e => e.id === sh.employeeId) || { name: 'Eliminado', role: '-', hourlyRate: 0 };
+                const rate = Number(emp.hourlyRate) || 0;
+                const inDate = new Date(sh.clockInTime);
+                const dateStr = inDate.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
+                const inTimeStr = inDate.toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                const endMs = sh.clockOutTime || Date.now();
+                const secs = Math.max(0, Math.floor((endMs - sh.clockInTime) / 1000));
+                const shiftPay = Math.round(((secs / 3600) * rate) * 100) / 100;
+
+                let outCell = '';
+                if (sh.status === 'OPEN' || !sh.clockOutTime) {
+                    outCell = `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span> En turno
+                    </span>`;
+                } else {
+                    const outTimeStr = new Date(sh.clockOutTime).toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    outCell = `
+                        <div class="flex items-center gap-2.5">
+                            <img src="${sh.clockOutPhoto}" onclick="openPhotoViewer('${escapeHtml(emp.name)} - Salida', '${dateStr} ${outTimeStr}', this.src)"
+                                class="w-11 h-11 rounded-xl object-cover border border-slate-300 cursor-pointer hover:scale-105 transition shadow-sm" alt="Salida">
+                            <div>
+                                <span class="font-mono font-bold text-slate-800 block">${outTimeStr}</span>
+                                <span class="text-[10px] text-emerald-600 font-mono">Match ${sh.matchScoreOut || sh.matchScore || 95}%</span>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3.5 px-4 whitespace-nowrap font-medium text-slate-700">${dateStr}</td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-bold text-slate-900">${escapeHtml(emp.name)}</p>
+                            <p class="text-xs text-slate-500">$${rate.toFixed(2)}/hr</p>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="flex items-center gap-2.5">
+                                <img src="${sh.clockInPhoto}" onclick="openPhotoViewer('${escapeHtml(emp.name)} - Entrada', '${dateStr} ${inTimeStr}', this.src)"
+                                    class="w-11 h-11 rounded-xl object-cover border border-slate-300 cursor-pointer hover:scale-105 transition shadow-sm" alt="Entrada">
+                                <div>
+                                    <span class="font-mono font-bold text-slate-800 block">${inTimeStr}</span>
+                                    <span class="text-[10px] text-emerald-600 font-mono">Match ${sh.matchScore || 95}%</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">${outCell}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap font-mono font-bold text-slate-800">${formatSecondsHMS(secs)}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-right font-mono font-extrabold text-emerald-700">$${shiftPay.toFixed(2)}</td>
+                        <td class="py-3.5 px-4 whitespace-nowrap text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                ${sh.status === 'OPEN' ? `
+                                    <button onclick="adminCloseOpenShift('${sh.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold">
+                                        Cerrar turno
+                                    </button>
+                                ` : ''}
+                                <button onclick="adminDeleteShift('${sh.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Eliminar">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function adminCloseOpenShift(shiftId) {
+            const sh = shifts.find(s => s.id === shiftId);
+            if (!sh) return;
+            const emp = employees.find(e => e.id === sh.employeeId);
+            sh.clockOutTime = Date.now();
+            sh.clockOutPhoto = generateAvatarSVG(emp ? emp.name : 'Admin', 'CIERRE ADMIN', '#64748b');
+            sh.status = 'COMPLETED';
+            saveShifts();
+            renderPayrollAndLogs();
+            showToast('Turno cerrado manualmente.', 'success');
+        }
+
+        function adminDeleteShift(shiftId) {
+            shifts = shifts.filter(s => s.id !== shiftId);
+            saveShifts();
+            renderPayrollAndLogs();
+            showToast('Registro eliminado.', 'info');
+        }
+
+        function exportWeeklyPayrollCSV() {
+            const { startMs, endMs, fromVal, toVal } = getSelectedRangeTimestamps();
+            const periodShifts = shifts.filter(s => s.clockInTime >= startMs && s.clockInTime <= endMs);
+
+            const headers = ['Semana', 'Trabajador', 'Puesto', 'Segundos', 'Tiempo (HH:MM:SS)', 'Tarifa/Hr ($)', 'Total a Pagar ($)', 'Estado'];
+            const rows = employees.map(emp => {
+                const empShifts = periodShifts.filter(s => s.employeeId === emp.id);
+                let totalSeconds = 0;
+                empShifts.forEach(sh => {
+                    const endT = sh.clockOutTime || Date.now();
+                    totalSeconds += Math.max(0, Math.floor((endT - sh.clockInTime) / 1000));
+                });
+                const rate = Number(emp.hourlyRate) || 0;
+                const exactPay = Math.round(((totalSeconds / 3600) * rate) * 100) / 100;
+                const isPaid = !!weeklyPayments[`${emp.id}_${fromVal}_${toVal}`];
+
+                return [
+                    `"${fromVal} a ${toVal}"`,
+                    `"${emp.name}"`,
+                    `"${emp.role}"`,
+                    totalSeconds,
+                    `"${formatSecondsHMS(totalSeconds)}"`,
+                    rate.toFixed(2),
+                    exactPay.toFixed(2),
+                    `"${isPaid ? 'Pagada' : 'Pendiente'}"`
+                ].join(',');
+            });
+
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Nomina_${fromVal}_al_${toVal}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Nómina semanal exportada.', 'success');
+        }
+
+        // --- 9. ENROLAMIENTO BIOMÉTRICO EN ADMINISTRACIÓN ---
+        async function startEnrollCamera() {
+            stopEnrollCamera();
+            const video = document.getElementById('enroll-video');
+            const preview = document.getElementById('enroll-preview-img');
+            const placeholder = document.getElementById('enroll-placeholder');
+            const btnCapture = document.getElementById('btn-capture-enroll');
+
+            try {
+                enrollStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } },
+                    audio: false
+                });
+                video.srcObject = enrollStream;
+                await video.play();
+
+                video.classList.remove('hidden');
+                preview.classList.add('hidden');
+                placeholder.classList.add('hidden');
+                btnCapture.classList.remove('hidden');
+            } catch (err) {
+                showToast('No se pudo abrir la cámara. Usa "Subir Foto".', 'error');
+            }
+        }
+
+        function stopEnrollCamera() {
+            if (enrollStream) {
+                enrollStream.getTracks().forEach(t => t.stop());
+                enrollStream = null;
+            }
+            const video = document.getElementById('enroll-video');
+            const btnCapture = document.getElementById('btn-capture-enroll');
+            if (video) video.classList.add('hidden');
+            if (btnCapture) btnCapture.classList.add('hidden');
+        }
+
+        async function captureEnrolledFace() {
+            const video = document.getElementById('enroll-video');
+            if (!video || video.readyState < 2) return;
+
+            const canvas = document.getElementById('hidden-capture-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 480;
+            canvas.height = 360;
+
+            ctx.save();
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            ctx.restore();
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            await processEnrolledImage(dataUrl);
+            stopEnrollCamera();
+        }
+
+        function handleEnrollPhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                await processEnrolledImage(e.target.result);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function processEnrolledImage(dataUrl) {
+            const img = new Image();
+            img.onload = async () => {
+                let descriptor = null;
+
+                if (faceLandmarker) {
+                    try {
+                        await faceLandmarker.setOptions({ runningMode: "IMAGE" });
+                        const res = faceLandmarker.detect(img);
+                        await faceLandmarker.setOptions({ runningMode: "VIDEO" });
+
+                        if (res.faceLandmarks && res.faceLandmarks.length > 0) {
+                            descriptor = extractGeometricFaceDescriptor(res.faceLandmarks[0]);
+                        } else {
+                            showToast('No se detectó un rostro claro en la foto. Intenta de frente y con buena luz.', 'error');
+                            return;
+                        }
+                    } catch (err) {
+                        descriptor = createSyntheticDescriptor(Date.now() % 100);
+                    }
+                } else {
+                    descriptor = createSyntheticDescriptor(Date.now() % 100);
+                }
+
+                tempEnrolledFaceUrl = dataUrl;
+                tempEnrolledDescriptor = descriptor;
+
+                const preview = document.getElementById('enroll-preview-img');
+                const placeholder = document.getElementById('enroll-placeholder');
+                const tag = document.getElementById('enroll-status-tag');
+
+                preview.src = dataUrl;
+                preview.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                tag.textContent = 'Rostro Biométrico Listo';
+
+                showToast('Rostro base capturado para reconocimiento automático.', 'success');
+            };
+            img.src = dataUrl;
+        }
+
+        function saveStaffProfile(e) {
+            e.preventDefault();
+            const id = document.getElementById('staff-id-input').value;
+            const name = document.getElementById('staff-name-input').value.trim();
+            const role = document.getElementById('staff-role-input').value.trim();
+            const rate = parseFloat(document.getElementById('staff-rate-input').value) || 0;
+
+            if (!name || !role) return;
+
+            if (id) {
+                const idx = employees.findIndex(emp => emp.id === id);
+                if (idx !== -1) {
+                    employees[idx] = {
+                        ...employees[idx],
+                        name,
+                        role,
+                        hourlyRate: rate,
+                        facePhoto: tempEnrolledFaceUrl || employees[idx].facePhoto,
+                        faceDescriptor: tempEnrolledDescriptor || employees[idx].faceDescriptor
+                    };
+                    showToast('Perfil actualizado.', 'success');
+                }
+            } else {
+                employees.push({
+                    id: 'emp-' + Date.now(),
+                    name,
+                    role,
+                    hourlyRate: rate,
+                    facePhoto: tempEnrolledFaceUrl || generateAvatarSVG(name, 'SIN ROSTRO', '#64748b'),
+                    faceDescriptor: tempEnrolledDescriptor || null
+                });
+                showToast('Trabajador/a agregado.', 'success');
+            }
+
+            saveEmployees();
+            resetStaffForm();
+            renderStaffList();
+            populateLogEmployeeFilter();
+        }
+
+        function editStaffProfile(id) {
+            const emp = employees.find(e => e.id === id);
+            if (!emp) return;
+
+            document.getElementById('staff-id-input').value = emp.id;
+            document.getElementById('staff-name-input').value = emp.name;
+            document.getElementById('staff-role-input').value = emp.role;
+            document.getElementById('staff-rate-input').value = emp.hourlyRate;
+
+            tempEnrolledFaceUrl = emp.facePhoto || null;
+            tempEnrolledDescriptor = emp.faceDescriptor || null;
+
+            const preview = document.getElementById('enroll-preview-img');
+            const placeholder = document.getElementById('enroll-placeholder');
+            const tag = document.getElementById('enroll-status-tag');
+
+            if (emp.facePhoto) {
+                preview.src = emp.facePhoto;
+                preview.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            }
+            if (emp.faceDescriptor) {
+                tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+                tag.textContent = 'Biometría Activa';
+            } else {
+                tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                tag.textContent = 'Sin rostro base';
+            }
+
+            document.getElementById('staff-form-heading').textContent = 'Editar Perfil y Biometría';
+            document.getElementById('btn-save-staff').textContent = 'Actualizar Perfil';
+            document.getElementById('btn-cancel-staff').classList.remove('hidden');
+        }
+
+        function resetStaffForm() {
+            stopEnrollCamera();
+            document.getElementById('staff-id-input').value = '';
+            document.getElementById('staff-name-input').value = '';
+            document.getElementById('staff-role-input').value = '';
+            document.getElementById('staff-rate-input').value = '';
+
+            tempEnrolledFaceUrl = null;
+            tempEnrolledDescriptor = null;
+
+            document.getElementById('enroll-preview-img').classList.add('hidden');
+            document.getElementById('enroll-placeholder').classList.remove('hidden');
+            const tag = document.getElementById('enroll-status-tag');
+            tag.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+            tag.textContent = 'Sin capturar';
+
+            document.getElementById('staff-form-heading').textContent = 'Registrar Trabajador/a';
+            document.getElementById('btn-save-staff').textContent = 'Guardar Perfil';
+            document.getElementById('btn-cancel-staff').classList.add('hidden');
+        }
+
+        function deleteStaffProfile(id) {
+            employees = employees.filter(e => e.id !== id);
+            saveEmployees();
+            renderStaffList();
+            populateLogEmployeeFilter();
+            showToast('Perfil eliminado.', 'info');
+        }
+
+        function renderStaffList() {
+            const container = document.getElementById('staff-list-container');
+            document.getElementById('staff-total-badge').textContent = `${employees.length} perfiles`;
+
+            if (employees.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-slate-400 text-sm">No hay trabajadores registrados.</div>`;
+                return;
+            }
+
+            container.innerHTML = employees.map(emp => `
+                <div class="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 transition">
+                    <div class="flex items-center gap-3.5">
+                        <img src="${emp.facePhoto || generateAvatarSVG(emp.name, 'BASE', '#64748b')}" class="w-12 h-12 rounded-full object-cover border-2 ${emp.faceDescriptor ? 'border-emerald-500' : 'border-amber-400'}" alt="">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-slate-900 text-base">${escapeHtml(emp.name)}</h4>
+                                ${emp.faceDescriptor
+                                    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Biometría 1-a-N OK</span>'
+                                    : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Falta Rostro</span>'}
+                            </div>
+                            <p class="text-xs text-slate-500">${escapeHtml(emp.role)}</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between sm:justify-end gap-4 border-t sm:border-t-0 pt-3 sm:pt-0">
+                        <div class="text-left sm:text-right">
+                            <span class="text-[10px] uppercase font-bold text-slate-400 block">Sueldo / Hora</span>
+                            <span class="font-mono font-extrabold text-emerald-700 text-base">$${Number(emp.hourlyRate).toFixed(2)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="editStaffProfile('${emp.id}')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition">
+                                Editar / Rostro
+                            </button>
+                            <button onclick="deleteStaffProfile('${emp.id}')" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // --- UTILIDADES ---
+        function openPhotoViewer(title, subtitle, src) {
+            document.getElementById('pm-title').textContent = title;
+            document.getElementById('pm-subtitle').textContent = subtitle;
+            document.getElementById('pm-img').src = src;
+            document.getElementById('photo-modal').classList.remove('hidden');
+        }
+        function closePhotoViewer() {
+            document.getElementById('photo-modal').classList.add('hidden');
+        }
+
+        function toISODate(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        function formatSecondsHMS(totalSec) {
+            const h = Math.floor(totalSec / 3600);
+            const m = Math.floor((totalSec % 3600) / 60);
+            const s = totalSec % 60;
+            return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+        }
+
+        function generateAvatarSVG(name, tag, color) {
+            const initials = name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240">
+                <rect width="320" height="240" fill="#0f172a"/>
+                <circle cx="160" cy="95" r="46" fill="#1e293b" stroke="${color}" stroke-width="4"/>
+                <text x="160" y="108" font-family="sans-serif" font-size="30" font-weight="bold" fill="#f8fafc" text-anchor="middle">${initials}</text>
+                <rect x="65" y="160" width="190" height="26" rx="13" fill="${color}"/>
+                <text x="160" y="177" font-family="sans-serif" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">${tag}</text>
+            </svg>`;
+            return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold text-center transition-all duration-300 ${styles[type] || styles.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
+```
